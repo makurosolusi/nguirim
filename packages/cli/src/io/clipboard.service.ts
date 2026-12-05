@@ -2,8 +2,8 @@ import { ErrorCode } from "@nguirim/shared";
 import { CliError } from "./exit.service.ts";
 
 export interface Clipboard {
-  read(): Promise<string>;
-  write(text: string): Promise<void>;
+  read(signal?: AbortSignal): Promise<string>;
+  write(text: string, signal?: AbortSignal): Promise<void>;
 }
 
 /** Commands that read and write the system clipboard (text goes through stdin/stdout). */
@@ -27,6 +27,13 @@ function missing(message: string): CliError {
   return new CliError(ErrorCode.BAD_REQUEST, message);
 }
 
+/** Tool failure (exit 1): the tool's first stderr line, or a hint about the display session. */
+async function toolFailed(action: string, stderr: ReadableStream<Uint8Array>): Promise<CliError> {
+  const first = (await new Response(stderr).text()).trim().split("\n")[0] ?? "";
+  const why = first ? `: ${first}` : " — is a display session running?";
+  return new CliError(ErrorCode.INTERNAL, `Could not ${action} the clipboard${why}`);
+}
+
 /** Picks the clipboard commands for this platform; throws a one-sentence install hint if none exist. */
 export function pickClipboardTools(
   platform: NodeJS.Platform,
@@ -44,7 +51,7 @@ export function pickClipboardTools(
       read: [...PS, `${UTF8_OUT} Get-Clipboard -Raw`],
       write: [...PS, `${UTF8_IN} Set-Clipboard -Value ([Console]::In.ReadToEnd())`],
     };
-  if (which("wl-copy") && which("wl-paste"))
+  if (env.WAYLAND_DISPLAY && which("wl-copy") && which("wl-paste"))
     return { read: ["wl-paste", "--no-newline"], write: ["wl-copy"] };
   if (which("xclip"))
     return {
@@ -65,22 +72,25 @@ export function createClipboard(
   which: Which = Bun.which,
 ): Clipboard {
   return {
-    async read() {
+    async read(signal) {
       const proc = Bun.spawn(pickClipboardTools(platform, env, which).read, {
         stdout: "pipe",
-        stderr: "ignore",
+        stderr: "pipe",
+        signal,
       });
       const text = await new Response(proc.stdout).text();
-      if ((await proc.exited) !== 0) throw missing("Could not read the clipboard.");
+      if ((await proc.exited) !== 0) throw await toolFailed("read", proc.stderr);
       return platform === "win32" ? text.replace(/\r?\n$/, "") : text;
     },
-    async write(text) {
+    async write(text, signal) {
+      // stderr is read only after a failed exit: xclip/wl-copy fork a daemon that keeps the pipe open.
       const proc = Bun.spawn(pickClipboardTools(platform, env, which).write, {
         stdin: new Blob([text]),
         stdout: "ignore",
-        stderr: "ignore",
+        stderr: "pipe",
+        signal,
       });
-      if ((await proc.exited) !== 0) throw missing("Could not write to the clipboard.");
+      if ((await proc.exited) !== 0) throw await toolFailed("write to", proc.stderr);
     },
   };
 }

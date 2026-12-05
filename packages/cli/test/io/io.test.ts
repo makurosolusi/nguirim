@@ -34,11 +34,18 @@ describe("clipboard tool selection", () => {
   });
 
   test("Linux prefers wl-clipboard, then xclip, then xsel", () => {
-    expect(pickClipboardTools("linux", {}, has("wl-copy", "wl-paste", "xclip")).write).toEqual([
-      "wl-copy",
-    ]);
+    expect(
+      pickClipboardTools("linux", { WAYLAND_DISPLAY: "w0" }, has("wl-copy", "wl-paste", "xclip"))
+        .write,
+    ).toEqual(["wl-copy"]);
     expect(pickClipboardTools("linux", {}, has("xclip", "xsel")).write[0]).toBe("xclip");
     expect(pickClipboardTools("linux", {}, has("xsel")).write[0]).toBe("xsel");
+  });
+
+  test("Linux ignores wl-clipboard unless WAYLAND_DISPLAY is set", () => {
+    expect(pickClipboardTools("linux", {}, has("wl-copy", "wl-paste", "xclip")).write[0]).toBe(
+      "xclip",
+    );
   });
 
   test("Linux without any tool names what to install", () => {
@@ -182,6 +189,20 @@ describe("misc", () => {
     expect(formatBytes(12)).toBe("12 B");
     expect(formatBytes(1536)).toBe("1.5 KB");
     expect(formatBytes(5 * 1024 * 1024)).toBe("5.0 MB");
+  });
+
+  test("spoolToTemp stops with TOO_LARGE past the limit", async () => {
+    const err = await spoolToTemp(new Blob(["0123456789"]).stream(), undefined, 5).catch((e) => e);
+    expect(describeError(err)).toEqual({
+      exit: 1,
+      message: "Input is larger than the 2 GiB limit — send it as a file instead.",
+    });
+  });
+
+  test("spoolToTemp honours an aborted signal", async () => {
+    const abort = new AbortController();
+    abort.abort();
+    await expect(spoolToTemp(new Blob(["x"]).stream(), abort.signal)).rejects.toThrow();
   });
 
   test("spoolToTemp learns the size and can be re-read", async () => {

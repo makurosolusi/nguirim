@@ -25,14 +25,23 @@ async function printText(plain: ReadableStream<Uint8Array>, ctx: CommandCtx): Pr
   await ctx.out.write(last === "\n" ? tail : `${tail}\n`);
 }
 
-async function copyText(plain: ReadableStream<Uint8Array>, ctx: CommandCtx): Promise<void> {
+async function copyText(
+  plain: ReadableStream<Uint8Array>,
+  ctx: CommandCtx,
+  info: (line: string) => void,
+): Promise<void> {
   const text = await new Response(plain).text();
-  await ctx.clipboard.write(text);
-  ctx.err.write("Copied to the clipboard.\n");
+  await ctx.clipboard.write(text, ctx.signal);
+  info("Copied to the clipboard.");
 }
 
 async function declineAndThrow(session: ReceiveSession, error: CliError): Promise<never> {
-  await session.reject();
+  try {
+    await session.reject();
+  } catch (rejectErr) {
+    // Surface the original reason; keep the failed reject() as its cause for NGUIRIM_DEBUG.
+    error.cause = rejectErr;
+  }
   throw error;
 }
 
@@ -64,7 +73,7 @@ export async function runReceive(
 
     if (offer.kind === "text") {
       await session.accept((plain) =>
-        flags.clipboard ? copyText(plain, ctx) : printText(plain, ctx),
+        flags.clipboard ? copyText(plain, ctx, view.info) : printText(plain, ctx),
       );
       return;
     }

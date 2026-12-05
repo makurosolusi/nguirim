@@ -10,6 +10,9 @@ import type { Transport } from "./io/transport.port.ts";
 import { runReceive } from "./receive.command.ts";
 import { runSend } from "./send.command.ts";
 
+/** Grace period after the first Ctrl-C before the process force-quits. */
+const FORCE_EXIT_MS = 2000;
+
 /**
  * Binds the real transport (transport/session.service.ts, track T3).
  * MERGE: replace the body with `return import("./transport/session.service.ts");` — a literal
@@ -62,7 +65,12 @@ export async function run(argv: string[], rt: Runtime): Promise<number> {
 
 if (import.meta.main) {
   const abort = new AbortController();
-  process.on("SIGINT", () => abort.abort());
+  // First Ctrl-C aborts cleanly; a second one, or 2 s without a clean exit, force-quits.
+  process.on("SIGINT", () => {
+    if (abort.signal.aborted) process.exit(EXIT_INTERRUPTED);
+    abort.abort();
+    setTimeout(() => process.exit(EXIT_INTERRUPTED), FORCE_EXIT_MS).unref();
+  });
   const code = await run(process.argv.slice(2), createRuntime(loadTransport, abort.signal));
   process.exit(code);
 }

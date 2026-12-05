@@ -66,7 +66,7 @@ describe("parseCli", () => {
   test("unknown option is a usage error (exit 2)", async () => {
     const { rt, cap } = createTestRuntime(createFakeTransport().transport);
     expect(await run(["--bogus"], rt)).toBe(2);
-    expect(stderrText(cap)).toMatch(/^nguirim: .*Try nguirim --help\.\n$/);
+    expect(stderrText(cap)).toMatch(/^nguirim: .*Try nguirim --help .*--\)\.\n$/);
   });
 });
 

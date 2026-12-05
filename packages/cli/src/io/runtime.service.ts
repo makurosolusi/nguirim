@@ -24,7 +24,7 @@ export function createRuntime(
     err: { isTTY: process.stderr.isTTY === true, write: err },
     stdin: { isTTY: process.stdin.isTTY === true, stream: () => Bun.stdin.stream() },
     clipboard: createClipboard(),
-    ask: (question) => askYesNo(question, err, () => readTtyLine()),
+    ask: (question) => askYesNo(question, err, () => readTtyLine(process.platform, signal)),
     readFile: async (path) => {
       try {
         return await readFile(path, "utf8");

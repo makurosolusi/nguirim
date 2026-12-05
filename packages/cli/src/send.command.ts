@@ -43,12 +43,12 @@ async function resolveSource(
   ctx: CommandCtx,
 ): Promise<Source> {
   const encode = (s: string) => spoolFromBytes(new TextEncoder().encode(s));
-  if (flags.clipboard) return textSource(encode(await ctx.clipboard.read()));
+  if (flags.clipboard) return textSource(encode(await ctx.clipboard.read(ctx.signal)));
   if (flags.text && paths.length > 0) return textSource(encode(paths.join(" ")));
   if (!flags.text && paths.length > 0) return filesSource(paths, ctx.cwd);
   if (ctx.stdin.isTTY)
     throw usageError('Nothing to send — give files, -t "text", -c, or pipe something in.');
-  return textSource(await spoolToTemp(ctx.stdin.stream()));
+  return textSource(await spoolToTemp(ctx.stdin.stream(), ctx.signal));
 }
 
 /** `nguirim send`: offers the source, prints the code, waits for the receiver and streams. */
