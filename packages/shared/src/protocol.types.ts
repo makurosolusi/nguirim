@@ -34,6 +34,8 @@ export interface OfferMessage {
   name: string;
   fileCount: number;
   bytes: number;
+  /** Display-only content size (sum of file sizes); absent from older senders. */
+  size?: number | undefined;
   wireBytes: number;
 }
 export interface AcceptMessage {

@@ -79,7 +79,7 @@ describe("tar round trip", () => {
     expect(await readFile(join(dest, "two.txt"), "utf8")).toBe("22");
   });
 
-  test("existing targets are auto-renamed; force overwrites", async () => {
+  test("existing targets are auto-renamed; force merges into existing folders", async () => {
     const { root, dest } = await sandbox();
     await writeFile(join(root, "report.pdf"), "new");
     await mkdir(join(root, "photos"));
@@ -87,6 +87,7 @@ describe("tar round trip", () => {
     await writeFile(join(dest, "report.pdf"), "old");
     await mkdir(join(dest, "photos"));
     await writeFile(join(dest, "photos/keep"), "k");
+    await writeFile(join(dest, "photos/p.jpg"), "stale");
     const tar = await collect(
       createTarStream(await planTar([join(root, "report.pdf"), join(root, "photos")])),
     );
@@ -101,7 +102,9 @@ describe("tar round trip", () => {
     const forced = await extractTar(streamOf(tar), dest, { maxBytes: 100, force: true });
     expect(forced.items.sort()).toEqual(["photos", "report.pdf"]);
     expect(await readFile(join(dest, "report.pdf"), "utf8")).toBe("new");
-    expect(await ls(join(dest, "photos"))).toEqual(["p.jpg"]);
+    expect(await ls(join(dest, "photos"))).toEqual(["keep", "p.jpg"]); // merged, not replaced
+    expect(await readFile(join(dest, "photos/p.jpg"), "utf8")).toBe("p");
+    expect(await readFile(join(dest, "photos/keep"), "utf8")).toBe("k");
     expect((await ls(dest)).some((n) => n.startsWith(".nguirim-tmp-"))).toBe(false);
   });
 

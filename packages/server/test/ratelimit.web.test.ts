@@ -6,9 +6,9 @@ const createFrom = (call: ReturnType<typeof makeApp>["call"], ip: string) =>
   call("POST", "/v1/rooms", { headers: { "cf-connecting-ip": ip } });
 
 describe("rate limit", () => {
-  test("11th create within a minute is 429 RATE_LIMITED, refills over time", async () => {
+  test("61st create within a minute is 429 RATE_LIMITED, refills over time", async () => {
     const { call, clock } = makeApp();
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 60; i++) {
       expect((await createFrom(call, "203.0.113.5")).status).toBe(201);
     }
     const res = await createFrom(call, "203.0.113.5");
@@ -16,7 +16,7 @@ describe("rate limit", () => {
     expect(((await res.json()) as { error: string }).error).toBe("RATE_LIMITED");
     expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
     expect((await createFrom(call, "203.0.113.6")).status).toBe(201); // other IP unaffected
-    clock.t += 7_000; // 10/min refills one token in 6 s
+    clock.t += 1_500; // 60/min refills one token in 1 s
     expect((await createFrom(call, "203.0.113.5")).status).toBe(201);
   });
 

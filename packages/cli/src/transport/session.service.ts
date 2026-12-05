@@ -33,6 +33,8 @@ export interface OfferInfo {
   name: string;
   fileCount: number;
   bytes: number;
+  /** Display-only content size; `bytes` stays the integrity/stream length. */
+  size?: number | undefined;
 }
 
 /** Options of `startSend`. */
@@ -121,8 +123,8 @@ export async function startSend(opts: SendOptions) {
         const s = await finish();
         emit({ type: "connected" });
         const total = Number(wireBytes(BigInt(offer.bytes)));
-        const { kind, name, fileCount } = offer;
-        await s.ctrl.send({ t: "offer", kind, name, fileCount, bytes, wireBytes: total });
+        const { kind, name, fileCount, size } = offer;
+        await s.ctrl.send({ t: "offer", kind, name, fileCount, bytes, size, wireBytes: total });
         lan = await senderLan(s);
         await s.ctrl.send({ t: "lan-hints", addrs: lan?.hints ?? [] });
         const answered = (p: Promise<ControlMessage>) =>
@@ -169,6 +171,7 @@ function checkOffer(m: ControlMessage): OfferMessage {
     Number.isSafeInteger(o.bytes) &&
     (o.bytes ?? -1) >= 0 &&
     (o.bytes ?? 0) <= MAX_TRANSFER_BYTES &&
+    (o.size === undefined || (Number.isSafeInteger(o.size) && (o.size ?? -1) >= 0)) &&
     o.wireBytes === Number(wireBytes(BigInt(o.bytes ?? 0)));
   if (!ok) throw transferError(ErrorCode.INTEGRITY, "receive", new Error("malformed offer"));
   return m as OfferMessage;
@@ -190,6 +193,9 @@ function checkHints(m: ControlMessage): LanHint[] {
 
 /** Map a sink or stream failure to what the receiver throws; keeps unknown errors as they are. */
 function receiveFailure(err: unknown): unknown {
+  // After PAKE a vanished room means the sender quit (Ctrl-C deletes it), not a bad code.
+  if (err instanceof TransferError && /^ROOM_(NOT_FOUND|EXPIRED)$/.test(err.code))
+    return new TransferError("NETWORK", "The sender stopped the transfer.", { cause: err });
   if (err instanceof IntegrityError) return transferError(ErrorCode.INTEGRITY, "receive", err);
   return err;
 }
@@ -212,8 +218,12 @@ export async function startReceive(opts: ReceiveOptions) {
   try {
     s = await receiverPake(room, code.password);
     emit({ type: "connected" });
-    offer = checkOffer(await s.ctrl.recv());
-    hints = checkHints(await s.ctrl.recv());
+    try {
+      offer = checkOffer(await s.ctrl.recv());
+      hints = checkHints(await s.ctrl.recv());
+    } catch (err) {
+      throw receiveFailure(err);
+    }
   } catch (err) {
     room.close();
     throw err;
@@ -238,7 +248,13 @@ export async function startReceive(opts: ReceiveOptions) {
     { once: true },
   );
   return {
-    offer: { kind: offer.kind, name: offer.name, fileCount: offer.fileCount, bytes: offer.bytes },
+    offer: {
+      kind: offer.kind,
+      name: offer.name,
+      fileCount: offer.fileCount,
+      bytes: offer.bytes,
+      size: offer.size,
+    },
     /** Receive into `sink` (decrypted plaintext); resolves after done{ok:true} is sent. */
     async accept(sink: (plain: ReadableStream<Uint8Array>) => Promise<void>): Promise<void> {
       once("accept");

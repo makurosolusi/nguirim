@@ -71,7 +71,8 @@ export async function run(argv: string[], rt: Runtime): Promise<number> {
   }
 }
 
-if (import.meta.main) {
+/** Process entry: wires signals and the real runtime. A function (not top-level await) so `--bytecode` builds. */
+async function main(): Promise<void> {
   const abort = new AbortController();
   // First Ctrl-C aborts cleanly; a second one, or 2 s without a clean exit, force-quits.
   process.on("SIGINT", () => {
@@ -83,3 +84,5 @@ if (import.meta.main) {
   const code = await run(process.argv.slice(2), createRuntime(loadTransport, abort.signal));
   process.exit(code);
 }
+
+if (import.meta.main) void main();

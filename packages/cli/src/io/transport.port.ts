@@ -14,6 +14,8 @@ export interface OfferInfo {
   name: string;
   fileCount: number;
   bytes: number;
+  /** Display-only content size; `bytes` stays the integrity/stream length. */
+  size?: number | undefined;
 }
 
 export interface SendSession {

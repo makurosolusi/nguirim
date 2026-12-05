@@ -63,13 +63,15 @@ Plain messages:
 
 Sealed messages: `ct = AES-256-GCM(key, nonce, aad, JSON) ‖ tag(16)`. Key by direction (`mbox/s2r`, `mbox/r2s`). Nonce is `00 00 00 00 ‖ u64(seq)`. AAD is `nguirim/v1/mbox`. `seq` starts at 0 per direction and must increase by exactly 1; a repeat, gap or bad tag is `INTEGRITY`. Any plain message other than `abort` after confirmation is `INTEGRITY`.
 
-| `t` (inside `ct`)   | Fields                                                              | From                                              |
-| ------------------- | ------------------------------------------------------------------- | ------------------------------------------------- |
-| `offer`             | `kind` (`files`\|`text`), `name`, `fileCount`, `bytes`, `wireBytes` | Sender                                            |
-| `lan-hints`         | `addrs`: `[{host, port}]` (at most 32)                              | Sender                                            |
-| `accept` / `reject` | none                                                                | Receiver                                          |
-| `transport`         | `via`: `lan`\|`ws`\|`http`                                          | Receiver (sender may answer `http`, section 7.2)  |
-| `done`              | `ok`, `code?`                                                       | Receiver (also a failed receiver before `accept`) |
+| `t` (inside `ct`)   | Fields                                                                               | From                                              |
+| ------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `offer`             | `kind` (`files`\|`text`), `name`, `fileCount`, `bytes`, optional `size`, `wireBytes` | Sender                                            |
+| `lan-hints`         | `addrs`: `[{host, port}]` (at most 32)                                               | Sender                                            |
+| `accept` / `reject` | none                                                                                 | Receiver                                          |
+| `transport`         | `via`: `lan`\|`ws`\|`http`                                                           | Receiver (sender may answer `http`, section 7.2)  |
+| `done`              | `ok`, `code?`                                                                        | Receiver (also a failed receiver before `accept`) |
+
+`size` is the sum of the file sizes, shown to the user only; `bytes` still sets the stream length and the disk check. The receiver shows `bytes` when `size` is absent.
 
 The receiver rejects an offer where `bytes` is not a non-negative integer up to 2 GiB or `wireBytes` is not the value from section 6.
 
@@ -193,7 +195,7 @@ Rooms:
 
 - A room is created with sender token only. The first `join` gets the receiver token.
 - Unjoined rooms expire `PAIRING_TTL_S` (600 s) after creation. A room with no WebSocket open expires `ROOM_IDLE_TTL_S` (120 s) after its last authenticated request or WebSocket message. Expired rooms are removed within 10 s, and any request for one gets 410.
-- Rate limits are a token bucket per client IP (IPv6 per /64): `RATE_CREATE_PER_MIN` (10) and `RATE_JOIN_PER_MIN` (20). A refusal carries `Retry-After`. The client IP is the TCP peer, or `CF-Connecting-IP` if it is a valid IP and the peer is loopback (or `TRUST_CF_HEADER=1`).
+- Rate limits are a token bucket per client IP (IPv6 per /64): `RATE_CREATE_PER_MIN` (60) and `RATE_JOIN_PER_MIN` (120). A refusal carries `Retry-After`. The client IP is the TCP peer, or `CF-Connecting-IP` if it is a valid IP and the peer is loopback (or `TRUST_CF_HEADER=1`).
 - Request bodies over 4 MiB + 1 MiB are refused by the server.
 
 ## 9. Errors and exit codes
@@ -232,5 +234,5 @@ A receiver that fails after the offer sends sealed `done{ok:false, code}`; the s
 | Mailbox long-poll / server idle timeout        | 25 s / 30 s                                                                             |
 | Client request timeout                         | 60 s                                                                                    |
 | LAN connect / handshake / data idle            | 1500 ms / 2000 ms / 30 s                                                                |
-| Rate limits                                    | 10 creates and 20 joins per minute per IP                                               |
+| Rate limits                                    | 60 creates and 120 joins per minute per IP                                              |
 | Extraction                                     | 100000 entries; paths up to 4096 bytes, segments up to 255 bytes                        |
