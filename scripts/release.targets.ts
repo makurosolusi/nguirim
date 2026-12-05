@@ -1,3 +1,6 @@
+import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
 /** Release targets and asset naming, shared by the build, signing and install tooling. */
 
 export type Os = "darwin" | "linux" | "android" | "windows";
@@ -76,4 +79,12 @@ export function serverTargetFor(t: Target): Target | undefined {
 export function targetFiles(t: Target): string[] {
   const raws = [assetName("cli", t), ...(serverTargetFor(t) ? [assetName("server", t)] : [])];
   return raws.flatMap((r) => [r, `${r}.gz`, `${r}.xz`]);
+}
+
+/** Deletes a `SHA256SUMS.minisig` in `dir` that no longer matches rewritten sums; true if one was removed. */
+export function removeStaleSignature(dir: string): boolean {
+  const sig = join(dir, "SHA256SUMS.minisig");
+  if (!existsSync(sig)) return false;
+  rmSync(sig);
+  return true;
 }

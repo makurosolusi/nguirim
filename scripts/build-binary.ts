@@ -24,6 +24,7 @@ import {
   type Kind,
   parseTargets,
   publishedNames,
+  removeStaleSignature,
   SERVER_TARGETS,
   serverTargetFor,
   type Target,
@@ -166,6 +167,8 @@ async function main() {
     else rows.push(await pack(raw));
   }
   await writeSums(out);
+  if (removeStaleSignature(out))
+    console.log("removed stale SHA256SUMS.minisig; re-sign with sign-release.ts");
   if (rows.length > 0)
     console.log(`\n${"file".padEnd(34)}    raw MB     gz MB     xz MB\n${rows.join("\n")}`);
   console.log(

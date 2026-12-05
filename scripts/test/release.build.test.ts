@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { formatSums, writeSums } from "../release.checksums.ts";
@@ -9,6 +9,7 @@ import {
   currentTarget,
   parseTargets,
   publishedNames,
+  removeStaleSignature,
   SERVER_TARGETS,
   serverTargetFor,
   targetFiles,
@@ -89,6 +90,17 @@ describe("--target selection", () => {
       "nguirim-server-linux-x64.xz",
     ]);
     expect(targetFiles(win).every((f) => f.startsWith("nguirim-windows-x64.exe"))).toBe(true);
+  });
+});
+
+describe("stale signature", () => {
+  test("is removed when present, no-op otherwise", () => {
+    const dir = join(tmpdir(), `nguirim-sig-${process.pid}-${Date.now()}`);
+    mkdirSync(dir, { recursive: true });
+    expect(removeStaleSignature(dir)).toBe(false);
+    writeFileSync(join(dir, "SHA256SUMS.minisig"), "sig");
+    expect(removeStaleSignature(dir)).toBe(true);
+    expect(existsSync(join(dir, "SHA256SUMS.minisig"))).toBe(false);
   });
 });
 
