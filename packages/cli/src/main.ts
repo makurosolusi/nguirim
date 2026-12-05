@@ -22,8 +22,7 @@ const FORCE_EXIT_MS = 2000;
  * typecheck passes while that file does not exist yet.
  */
 function loadTransport(): Promise<Transport> {
-  const path = "./transport/session.service.ts";
-  return import(path);
+  return import("./transport/session.service.ts");
 }
 
 /** Runs the CLI against a runtime and returns the process exit code. */

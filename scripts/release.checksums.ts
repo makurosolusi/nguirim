@@ -17,14 +17,13 @@ export async function writeSums(dir: string): Promise<string> {
   const names = readdirSync(dir, { withFileTypes: true })
     .filter((e) => e.isFile() && e.name !== SUMS_FILE && e.name !== SIG_FILE)
     .map((e) => e.name);
-  const entries = await Promise.all(
-    names.map(async (name) => ({
-      name,
-      sha256: new Bun.CryptoHasher("sha256")
-        .update(await Bun.file(join(dir, name)).bytes())
-        .digest("hex"),
-    })),
-  );
+  // Sequential and streamed: release binaries are ~90 MB each.
+  const entries: { name: string; sha256: string }[] = [];
+  for (const name of names) {
+    const hasher = new Bun.CryptoHasher("sha256");
+    for await (const chunk of Bun.file(join(dir, name)).stream()) hasher.update(chunk);
+    entries.push({ name, sha256: hasher.digest("hex") });
+  }
   const text = formatSums(entries);
   await Bun.write(join(dir, SUMS_FILE), text);
   return text;

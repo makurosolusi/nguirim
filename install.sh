@@ -86,7 +86,9 @@ main() {
   fi
 
   tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' EXIT INT TERM
+  trap 'rm -rf "$tmp"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 
   say "Downloading $name.$ext"
   fetch "$base/$name.$ext" "$tmp/$name.$ext" || die "download failed: $base/$name.$ext"
@@ -110,7 +112,9 @@ main() {
   $unpack "$tmp/$name.$ext" >"$tmp/$name" || die "could not decompress $name.$ext"
   chmod 755 "$tmp/$name"
   mkdir -p "$dir"
-  mv "$tmp/$name" "$dir/nguirim"
+  # Same-filesystem rename over the target: safe even if the old binary is running.
+  mv "$tmp/$name" "$dir/.nguirim.$$"
+  mv -f "$dir/.nguirim.$$" "$dir/nguirim"
   say "Installed $dir/nguirim"
 
   case ":$PATH:" in
