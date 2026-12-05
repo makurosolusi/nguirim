@@ -5,6 +5,7 @@ import type { PipeFrame, PipeSocket, Room } from "./room.store.ts";
 
 const WS_CLOSE_OVERFLOW = 4429;
 const WS_CLOSE_REPLACED = 4409;
+const WS_IDLE_TIMEOUT_S = 60;
 
 interface Conn {
   room: Room;
@@ -38,7 +39,9 @@ export function relayWsRoutes({ store }: AppContext) {
       peer.send(frame);
       return;
     }
-    if (pipe.queuedBytes[to] + size > WS_SERVER_CAP) return overflow(conn, ws);
+    if (pipe.queuedBytes[to] + size > WS_SERVER_CAP || !store.reserve(size)) {
+      return overflow(conn, ws);
+    }
     pipe.queue[to].push(frame);
     pipe.queuedBytes[to] += size;
   };
@@ -47,18 +50,22 @@ export function relayWsRoutes({ store }: AppContext) {
     const { pipe } = conn.room;
     const to: Side = conn.side === "s" ? "r" : "s";
     pipe.queue[to] = [];
+    store.release(pipe.queuedBytes[to]);
     pipe.queuedBytes[to] = 0;
     ws.close(WS_CLOSE_OVERFLOW, "too much data waiting for the other side");
   };
 
   return new Elysia().ws("/v1/rooms/:np/ws", {
+    // Reap dead sockets: Bun pings every idleTimeout/2 and closes silent peers.
+    sendPings: true,
+    idleTimeout: WS_IDLE_TIMEOUT_S,
     // Reject bad tokens before the upgrade so clients get a plain JSON error.
-    beforeHandle({ request, params, query }) {
-      store.authenticate(params.np, request.headers.get("authorization"), query.token);
+    beforeHandle({ request, params }) {
+      store.authenticate(params.np, request.headers.get("authorization"));
     },
     open(ws) {
-      const { request, params, query } = ws.data;
-      const conn = store.authenticate(params.np, request.headers.get("authorization"), query.token);
+      const { request, params } = ws.data;
+      const conn = store.authenticate(params.np, request.headers.get("authorization"));
       const { pipe } = conn.room;
       const socket = rawOf(ws);
       const old = pipe.sockets[conn.side];
@@ -66,11 +73,13 @@ export function relayWsRoutes({ store }: AppContext) {
       pipe.sockets[conn.side] = socket;
       conns.set(socket, conn);
       for (const frame of pipe.queue[conn.side].splice(0)) socket.send(frame);
+      store.release(pipe.queuedBytes[conn.side]);
       pipe.queuedBytes[conn.side] = 0;
     },
     message(ws, message) {
       const conn = conns.get(rawOf(ws));
-      if (!conn) return;
+      // Only the current socket of a side may forward; a replaced one is ignored.
+      if (!conn || conn.room.pipe.sockets[conn.side] !== rawOf(ws)) return;
       store.touch(conn.room);
       forward(conn, rawOf(ws), toFrame(message));
     },

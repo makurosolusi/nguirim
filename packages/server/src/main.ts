@@ -26,8 +26,8 @@ function loadAssets(): AssetLookup {
 
 if (import.meta.main) {
   const config = loadConfig();
-  const { app, store } = createApp({ config, assets: loadAssets() });
-  store.startSweeper();
+  const { app, startSweeper } = createApp({ config, assets: loadAssets() });
+  startSweeper();
   app.listen(serveOptions(config));
   console.log(`nguirim relay listening on http://${config.host}:${app.server?.port}`);
 }

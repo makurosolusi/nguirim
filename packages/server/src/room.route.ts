@@ -5,7 +5,7 @@ import type { AppContext } from "./app.route.ts";
 import { clientIp, ipKey } from "./ratelimit.service.ts";
 
 /** POST /v1/rooms, POST /v1/rooms/:np/join, DELETE /v1/rooms/:np. */
-export function roomRoutes({ config, store, limiter }: AppContext) {
+export function roomRoutes({ config, store, limiter, peerIp }: AppContext) {
   const limit = (kind: string, perMin: number, ip: string) => {
     const wait = limiter.take(`${kind}:${ipKey(ip)}`, perMin);
     if (wait > 0) {
@@ -19,11 +19,11 @@ export function roomRoutes({ config, store, limiter }: AppContext) {
 
   return new Elysia({ prefix: "/v1/rooms" })
     .post("", ({ request, server }) => {
-      limit("create", config.rateCreatePerMin, ipOf(request, server?.requestIP(request)?.address));
+      limit("create", config.rateCreatePerMin, ipOf(request, peerIp(request, server)));
       return Response.json(store.create(), { status: 201 });
     })
     .post("/:np/join", ({ request, server, params }) => {
-      limit("join", config.rateJoinPerMin, ipOf(request, server?.requestIP(request)?.address));
+      limit("join", config.rateJoinPerMin, ipOf(request, peerIp(request, server)));
       return Response.json({ token: store.join(params.np) });
     })
     .delete("/:np", ({ request, params }) => {

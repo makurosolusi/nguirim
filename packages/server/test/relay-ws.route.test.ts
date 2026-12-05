@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { serveOptions } from "../src/app.route.ts";
+import type { ServerConfig } from "../src/server.config.ts";
 import { makeApp } from "./app.harness.ts";
 
 const stoppers: (() => void)[] = [];
@@ -8,8 +9,8 @@ afterEach(() => {
 });
 
 /** Starts the app on an ephemeral port and pairs a room over HTTP. */
-async function start() {
-  const h = makeApp({ mailboxPollS: 0.05 });
+async function start(overrides: Partial<ServerConfig> = {}) {
+  const h = makeApp({ mailboxPollS: 0.05, ...overrides });
   h.app.listen({ ...serveOptions(h.config), port: 0, hostname: "127.0.0.1" });
   stoppers.push(() => h.app.stop(true));
   const base = `127.0.0.1:${h.app.server?.port}`;
@@ -23,7 +24,7 @@ async function start() {
   return { h, base, np: created.nameplate, s: created.token, r: joined.token };
 }
 
-/** Opens a WS with a Bearer header (Bun client extension) or `?token=`. */
+/** Opens a WS; `header` uses the Bearer header (Bun client extension), `query` tries `?token=`. */
 function connect(base: string, np: string, token: string, via: "header" | "query" = "header") {
   const url = `ws://${base}/v1/rooms/${np}/ws${via === "query" ? `?token=${token}` : ""}`;
   const ws =
@@ -75,7 +76,7 @@ describe("WebSocket pipe", () => {
     sender.ws.send(new Uint8Array([1]));
     sender.ws.send(new Uint8Array([2]));
     await Bun.sleep(50);
-    const receiver = connect(base, np, r, "query"); // ?token= fallback
+    const receiver = connect(base, np, r);
     await receiver.opened;
     expect(new Uint8Array((await receiver.next()) as ArrayBuffer)).toEqual(new Uint8Array([1]));
     expect(new Uint8Array((await receiver.next()) as ArrayBuffer)).toEqual(new Uint8Array([2]));
@@ -122,6 +123,50 @@ describe("WebSocket pipe", () => {
     });
     expect(none.status).toBe(401);
     expect(((await none.json()) as { error: string }).error).toBe("UNAUTHORIZED");
+  });
+
+  test("?token= in the URL is not accepted as auth", async () => {
+    const { base, np, s } = await start();
+    const viaQuery = connect(base, np, s, "query");
+    await expect(viaQuery.opened).rejects.toThrow();
+  });
+
+  test("frames from a replaced socket are ignored", async () => {
+    const { base, np, s, r } = await start();
+    const old = connect(base, np, s);
+    await old.opened;
+    const current = connect(base, np, s);
+    await current.opened;
+    const receiver = connect(base, np, r);
+    await receiver.opened;
+    old.ws.send(new Uint8Array([1]));
+    current.ws.send(new Uint8Array([2]));
+    expect(new Uint8Array((await receiver.next()) as ArrayBuffer)).toEqual(new Uint8Array([2]));
+    expect(receiver.inbox).toHaveLength(0);
+  });
+
+  test("queued frames count against the global budget and are released on DELETE", async () => {
+    const { h, base, np, s } = await start();
+    const sender = connect(base, np, s);
+    await sender.opened;
+    sender.ws.send(new Uint8Array(1024));
+    await Bun.sleep(50);
+    expect(h.store.relayBytesUsed).toBe(1024);
+    await fetch(`http://${base}/v1/rooms/${np}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${s}` },
+    });
+    await sender.closed;
+    expect(h.store.relayBytesUsed).toBe(0);
+  });
+
+  test("queueing past the global budget closes with 4429", async () => {
+    const { base, np, s } = await start({ relayBufferBudgetBytes: 2048 });
+    const sender = connect(base, np, s);
+    await sender.opened;
+    sender.ws.send(new Uint8Array(1500));
+    sender.ws.send(new Uint8Array(1500));
+    expect((await sender.closed).code).toBe(4429);
   });
 
   test("an open socket keeps the room alive; DELETE closes it", async () => {

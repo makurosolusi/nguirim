@@ -88,6 +88,35 @@ describe("HTTP chunk relay", () => {
     ).toBe(201);
   });
 
+  test("a full buffer is refused from Content-Length before the body is read", async () => {
+    const { call, pair } = makeApp({ roomBufferChunks: 1 });
+    const { np, s } = await pair();
+    await call("PUT", `/v1/rooms/${np}/chunks/0`, { token: s, body: bytes(10) });
+    const res = await call("PUT", `/v1/rooms/${np}/chunks/1`, {
+      token: s,
+      headers: { "content-length": "10" },
+      body: bytes(10),
+    });
+    expect(res.status).toBe(429);
+    const huge = await call("PUT", `/v1/rooms/${np}/chunks/2`, {
+      token: s,
+      headers: { "content-length": String(CHUNK_SIZE + 1) },
+      body: bytes(1),
+    });
+    expect(huge.status).toBe(413);
+  });
+
+  test("chunks of an expired room are freed by the TTL sweep", async () => {
+    const { call, pair, store, clock, sweep } = makeApp();
+    const { np, s } = await pair();
+    await call("PUT", `/v1/rooms/${np}/chunks/0`, { token: s, body: bytes(500) });
+    expect(store.relayBytesUsed).toBe(500);
+    clock.t += 121_000;
+    sweep();
+    expect(store.relayBytesUsed).toBe(0);
+    expect(store.size).toBe(0);
+  });
+
   test("only the sender may PUT and only the receiver may GET", async () => {
     const { call, pair } = makeApp();
     const { np, s, r } = await pair();

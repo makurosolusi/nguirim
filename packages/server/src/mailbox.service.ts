@@ -1,6 +1,6 @@
 import type { Side } from "@nguirim/shared";
 
-const MAX_MESSAGES_PER_SIDE = 200;
+const MAX_MESSAGES_PER_SIDE = 64;
 
 export interface MailboxEntry {
   i: number;
@@ -30,7 +30,7 @@ export class Mailbox {
     signal?: AbortSignal,
   ): Promise<MailboxEntry[]> {
     const ready = this.since(from, after);
-    if (ready.length > 0 || this.closed) return ready;
+    if (ready.length > 0 || this.closed || signal?.aborted) return ready;
     await new Promise<void>((resolve) => {
       const done = () => {
         clearTimeout(timer);

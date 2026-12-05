@@ -10,17 +10,26 @@ import { RoomStore } from "./room.store.ts";
 import type { ServerConfig } from "./server.config.ts";
 import { type AssetLookup, webRoutes } from "./web.route.ts";
 
-const REQUEST_HEADROOM_BYTES = 64 * 1024;
+const REQUEST_HEADROOM_BYTES = 1024 * 1024;
 const HTTP_NOT_FOUND = 404;
+const SWEEP_INTERVAL_MS = 10_000;
 
 /** Everything the route plugins share. */
 export interface AppContext {
+  /** TCP peer address of a request; a seam so tests can simulate non-loopback peers. */
+  peerIp: PeerLookup;
   config: ServerConfig;
   store: RoomStore;
   limiter: RateLimiter;
 }
 
+export type PeerLookup = (
+  request: Request,
+  server: { requestIP(request: Request): { address: string } | null } | null,
+) => string | undefined;
+
 export interface AppDeps {
+  peerIp?: PeerLookup;
   config: ServerConfig;
   assets: AssetLookup;
   /** Injectable clock (ms) for tests. */
@@ -28,8 +37,14 @@ export interface AppDeps {
 }
 
 /** Composes the relay: routes under /v1, landing page, and the ErrorCode JSON error mapper. */
-export function createApp({ config, assets, now = Date.now }: AppDeps) {
+export function createApp({
+  config,
+  assets,
+  now = Date.now,
+  peerIp = (request, server) => server?.requestIP(request)?.address,
+}: AppDeps) {
   const ctx: AppContext = {
+    peerIp,
     config,
     store: new RoomStore(config, now),
     limiter: new RateLimiter(now),
@@ -59,7 +74,17 @@ export function createApp({ config, assets, now = Date.now }: AppDeps) {
     .use(relayHttpRoutes(ctx))
     .use(relayWsRoutes(ctx))
     .use(webRoutes(assets));
-  return { app, store: ctx.store, limiter: ctx.limiter };
+  /** Expires rooms and idle rate-limit buckets; `startSweeper` runs it on a timer. */
+  const sweep = () => {
+    ctx.store.sweep();
+    ctx.limiter.sweep();
+  };
+  const startSweeper = () => {
+    const timer = setInterval(sweep, SWEEP_INTERVAL_MS);
+    timer.unref();
+    return timer;
+  };
+  return { app, store: ctx.store, limiter: ctx.limiter, sweep, startSweeper };
 }
 
 /** Bun.serve options of the relay: idle timeout for long-polls and the request body cap. */

@@ -28,6 +28,36 @@ describe("rate limit", () => {
     expect((await createFrom(call, "2001:db8:1:3::1")).status).toBe(201);
   });
 
+  test("a spoofed CF-Connecting-IP from a non-loopback peer cannot dodge the limit", async () => {
+    const { call } = makeApp({ rateCreatePerMin: 2 }, "198.51.100.7");
+    expect((await createFrom(call, "203.0.113.1")).status).toBe(201);
+    expect((await createFrom(call, "203.0.113.2")).status).toBe(201);
+    expect((await createFrom(call, "203.0.113.3")).status).toBe(429);
+  });
+
+  test("a malformed CF-Connecting-IP falls back to the peer instead of failing", async () => {
+    const { call, limiter } = makeApp({ rateCreatePerMin: 2 }, "198.51.100.7");
+    for (const bad of ["1:2:3:4:5:6:7:8:9::1", "not-an-ip", "<script>"]) {
+      expect([201, 429]).toContain((await createFrom(call, bad)).status);
+    }
+    expect(limiter.size).toBe(1); // every garbage value landed in the peer's bucket
+    const res = await createFrom(call, "1:2:3:4:5:6:7:8:9::1");
+    expect(res.status).toBe(429);
+  });
+
+  test("sweep drops idle rate-limit buckets", async () => {
+    const { call, limiter, clock, sweep } = makeApp();
+    await createFrom(call, "203.0.113.5");
+    expect(limiter.size).toBe(1);
+    clock.t += 61_000;
+    sweep();
+    expect(limiter.size).toBe(0);
+  });
+
+  test("ipKey survives over-long IPv6 input", () => {
+    expect(() => ipKey("1:2:3:4:5:6:7:8:9::1")).not.toThrow();
+  });
+
   test("join has its own bucket", async () => {
     const { call } = makeApp({ rateJoinPerMin: 1 });
     const hdr = { "cf-connecting-ip": "198.51.100.1" };

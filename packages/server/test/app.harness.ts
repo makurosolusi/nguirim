@@ -10,12 +10,13 @@ export interface CallOptions {
 }
 
 /** Builds an app with a controllable clock and short long-poll for tests. */
-export function makeApp(overrides: Partial<ServerConfig> = {}) {
+export function makeApp(overrides: Partial<ServerConfig> = {}, peer?: string) {
   const clock = { t: 1_000_000 };
   const config = { ...loadConfig({}), mailboxPollS: 0.1, ...overrides };
   const made = createApp({
     config,
     now: () => clock.t,
+    peerIp: () => peer,
     assets: (path) => (path === "index.html" ? LANDING : undefined),
   });
   const call = (method: string, path: string, opts: CallOptions = {}) =>

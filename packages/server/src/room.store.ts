@@ -7,7 +7,6 @@ import { ChunkBuffer, RelayBudget } from "./relay-buffer.service.ts";
 import type { ServerConfig } from "./server.config.ts";
 
 const TOKEN_BYTES = 32;
-const SWEEP_INTERVAL_MS = 10_000;
 const WS_CLOSE_ROOM_GONE = 4410;
 
 export type PipeFrame = string | Uint8Array;
@@ -108,10 +107,10 @@ export class RoomStore {
     return room.tokens.r;
   }
 
-  /** Finds the room and the caller's side from a Bearer header (or token) and refreshes liveness. */
-  authenticate(nameplate: string, authorization: string | null | undefined, token?: string) {
+  /** Finds the room and the caller's side from a Bearer header and refreshes liveness. */
+  authenticate(nameplate: string, authorization: string | null | undefined) {
     const room = this.get(nameplate);
-    const presented = bearer(authorization) ?? token;
+    const presented = bearer(authorization);
     if (!presented)
       throw new ApiError(
         ErrorCode.UNAUTHORIZED,
@@ -140,6 +139,7 @@ export class RoomStore {
     this.rooms.delete(nameplate);
     room.mailbox.close();
     room.relay.release();
+    this.release(room.pipe.queuedBytes.s + room.pipe.queuedBytes.r);
     for (const ws of Object.values(room.pipe.sockets)) ws?.close(WS_CLOSE_ROOM_GONE, "room closed");
   }
 
@@ -150,11 +150,16 @@ export class RoomStore {
     }
   }
 
-  /** Runs `sweep` periodically; the timer does not keep the process alive. */
-  startSweeper(): Timer {
-    const timer = setInterval(() => this.sweep(), SWEEP_INTERVAL_MS);
-    timer.unref();
-    return timer;
+  /** Reserves `bytes` of the global relay budget for WS frames queued for an absent peer. */
+  reserve(bytes: number): boolean {
+    if (this.budget.used + bytes > this.budget.limit) return false;
+    this.budget.used += bytes;
+    return true;
+  }
+
+  /** Returns bytes taken with `reserve` to the global relay budget. */
+  release(bytes: number): void {
+    this.budget.used -= bytes;
   }
 
   private get(nameplate: string): Room {

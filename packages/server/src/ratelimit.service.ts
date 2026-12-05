@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 const MINUTE_MS = 60_000;
 const IPV6_HEXTETS = 8;
 const IPV6_PREFIX_HEXTETS = 4; // /64
@@ -14,6 +16,10 @@ export class RateLimiter {
   private buckets = new Map<string, Bucket>();
 
   constructor(private now: Clock) {}
+
+  get size(): number {
+    return this.buckets.size;
+  }
 
   /** Consumes one token; returns 0 when allowed, else the seconds to wait. */
   take(key: string, perMin: number): number {
@@ -48,7 +54,9 @@ export function ipKey(ip: string): string {
   const front = head ? head.split(":") : [];
   const back = tail ? tail.split(":") : [];
   const fill =
-    tail === undefined ? [] : new Array(IPV6_HEXTETS - front.length - back.length).fill("0");
+    tail === undefined
+      ? []
+      : new Array(Math.max(0, IPV6_HEXTETS - front.length - back.length)).fill("0");
   const hextets = [...front, ...fill, ...back].slice(0, IPV6_PREFIX_HEXTETS);
   return `${hextets.map((h) => Number.parseInt(h || "0", 16).toString(16)).join(":")}::/64`;
 }
@@ -60,6 +68,6 @@ function isLoopback(ip: string): boolean {
 /** Picks the rate-limit IP: CF-Connecting-IP when the TCP peer is loopback (or trusted), else the peer. */
 export function clientIp(request: Request, peer: string | undefined, trustCf: boolean): string {
   const cf = request.headers.get("cf-connecting-ip")?.trim();
-  if (cf && (trustCf || peer === undefined || isLoopback(peer))) return cf;
+  if (cf && isIP(cf) !== 0 && (trustCf || peer === undefined || isLoopback(peer))) return cf;
   return peer ?? "unknown";
 }

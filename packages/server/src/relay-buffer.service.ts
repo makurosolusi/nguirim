@@ -19,19 +19,25 @@ export class ChunkBuffer {
     private maxTransferBytes: number,
   ) {}
 
-  /** Stores chunk `i`; returns "duplicate" when it was already uploaded. Throws 413 / 429. */
-  put(i: number, data: Uint8Array): "created" | "duplicate" {
+  /** Checks that a chunk of `size` bytes fits; "duplicate" if already uploaded. Throws 413 / 429. */
+  admit(i: number, size: number): "ok" | "duplicate" {
     if (this.chunks.has(i) || i < this.freedBelow) return "duplicate";
-    if (data.length > CHUNK_SIZE || this.uploaded + data.length > this.maxTransferBytes) {
+    if (size > CHUNK_SIZE || this.uploaded + size > this.maxTransferBytes) {
       throw new ApiError(ErrorCode.TOO_LARGE, "That upload is larger than this relay allows.");
     }
-    if (this.chunks.size >= this.maxChunks || this.budget.used + data.length > this.budget.limit) {
+    if (this.chunks.size >= this.maxChunks || this.budget.used + size > this.budget.limit) {
       throw new ApiError(
         ErrorCode.BUFFER_FULL,
         "The relay buffer is full — wait a moment and retry.",
         { "retry-after": "1" },
       );
     }
+    return "ok";
+  }
+
+  /** Stores chunk `i`; returns "duplicate" when it was already uploaded. Throws 413 / 429. */
+  put(i: number, data: Uint8Array): "created" | "duplicate" {
+    if (this.admit(i, data.length) === "duplicate") return "duplicate";
     this.chunks.set(i, data);
     this.budget.used += data.length;
     this.uploaded += data.length;

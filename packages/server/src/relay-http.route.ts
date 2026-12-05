@@ -14,6 +14,9 @@ export function relayHttpRoutes({ store }: AppContext) {
         throw new ApiError(ErrorCode.UNAUTHORIZED, "Only the sender can upload chunks.");
       }
       const index = parseIndex(params.i, "Chunk index");
+      // Refuse from Content-Length before reading the body so a rejected upload costs no memory.
+      const declared = Number(request.headers.get("content-length") ?? 0);
+      if (declared > 0) room.relay.admit(index, declared);
       const data = await readCapped(request, CHUNK_SIZE);
       const result = room.relay.put(index, data);
       return new Response(null, { status: result === "created" ? 201 : 200 });

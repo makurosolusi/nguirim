@@ -63,6 +63,14 @@ describe("rooms", () => {
     expect((await call("GET", `/v1/rooms/${np}/mailbox`, { token: s })).status).toBe(410);
   });
 
+  test("a token from room A is rejected on room B", async () => {
+    const { call, pair } = makeApp({ rateCreatePerMin: 100 });
+    const a = await pair();
+    const b = await pair();
+    expect((await call("GET", `/v1/rooms/${b.np}/mailbox`, { token: a.s })).status).toBe(401);
+    expect((await call("DELETE", `/v1/rooms/${b.np}`, { token: a.r })).status).toBe(401);
+  });
+
   test("DELETE frees the nameplate and the other side sees 404", async () => {
     const { call, pair, store } = makeApp();
     const { np, s, r } = await pair();
