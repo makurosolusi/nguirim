@@ -1,0 +1,13 @@
+{
+  "name": "@nguirim/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test --pass-with-no-tests"
+  },
+  "dependencies": {
+    "@nguirim/shared": "workspace:*",
+    "elysia": "1.4.32"
+  }
+}
