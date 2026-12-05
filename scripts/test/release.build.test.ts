@@ -27,8 +27,10 @@ describe("target mapping", () => {
     );
   });
 
-  test("server targets are linux x64/arm64 and darwin arm64", () => {
+  test("server targets are linux and android x64/arm64 and darwin arm64", () => {
     expect(SERVER_TARGETS.map((t) => assetName("server", t)).sort()).toEqual([
+      "nguirim-server-android-arm64",
+      "nguirim-server-android-x64",
       "nguirim-server-darwin-arm64",
       "nguirim-server-linux-arm64",
       "nguirim-server-linux-x64",
@@ -66,6 +68,7 @@ describe("--target selection", () => {
     const has = (name: string) => serverTargetFor(parseTargets([name])[0] as never) !== undefined;
     expect(has("linux-arm64")).toBe(true);
     expect(has("darwin-arm64")).toBe(true);
+    expect(has("android-arm64")).toBe(true);
     expect(has("darwin-x64")).toBe(false);
     expect(has("windows-x64")).toBe(false);
   });

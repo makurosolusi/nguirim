@@ -26,9 +26,9 @@ export const CLI_TARGETS: Target[] = [
   { os: "windows", arch: "arm64", bun: "bun-windows-arm64" },
 ];
 
-/** The relay runs on Linux hosts; darwin arm64 is for local use. */
+/** The relay runs on Linux and Android (Termux hosting panels); darwin arm64 is for local use. */
 export const SERVER_TARGETS: Target[] = CLI_TARGETS.filter(
-  (t) => t.os === "linux" || (t.os === "darwin" && t.arch === "arm64"),
+  (t) => t.os === "linux" || t.os === "android" || (t.os === "darwin" && t.arch === "arm64"),
 );
 
 /** Raw binary file name: `nguirim-linux-x64`, `nguirim-server-linux-x64`, `nguirim-windows-x64.exe`. */

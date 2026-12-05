@@ -97,7 +97,7 @@ Downloads the newest release from GitHub Releases only (override with `NGUIRIM_R
 
 ## Self-hosting the relay
 
-The relay is one binary and keeps everything in memory. Download `nguirim-server-linux-x64` (or `-arm64`; `nguirim-server-darwin-arm64` for macOS) from a release. Files are `.xz` or `.gz` compressed:
+The relay is one binary and keeps everything in memory. Download `nguirim-server-linux-x64` (or `-arm64`; `nguirim-server-darwin-arm64` for macOS, `nguirim-server-android-arm64`/`-x64` for Android/Termux) from a release. Files are `.xz` or `.gz` compressed:
 
 ```sh
 xz -dc nguirim-server-linux-x64.xz > nguirim-server
@@ -147,7 +147,7 @@ bun run build:binary:all      # all platforms, packaged (.gz/.xz) with dist/SHA2
 bun run build:binary:<os>-<arch>   # one target, packaged; leaves other targets in dist/ alone
 ```
 
-Per-target scripts: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `android-arm64`, `android-x64`, `windows-x64`, `windows-arm64`. A target also builds the server when one exists for it (linux, darwin-arm64). Needs xz. Add `--raw` to any build script (`bun run build:binary:linux-x64 --raw`) to keep plain executables in `dist/` instead of `.gz`/`.xz`; `SHA256SUMS` is still written.
+Per-target scripts: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `android-arm64`, `android-x64`, `windows-x64`, `windows-arm64`. A target also builds the server when one exists for it (linux, android, darwin-arm64). Needs xz. Add `--raw` to any build script (`bun run build:binary:linux-x64 --raw`) to keep plain executables in `dist/` instead of `.gz`/`.xz`; `SHA256SUMS` is still written.
 
 Run without building: `bun packages/cli/src/main.ts send file` and `bun packages/server/src/main.ts`.
 
