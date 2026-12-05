@@ -63,13 +63,15 @@ Plain messages:
 
 Sealed messages: `ct = AES-256-GCM(key, nonce, aad, JSON) ‖ tag(16)`. Key by direction (`mbox/s2r`, `mbox/r2s`). Nonce is `00 00 00 00 ‖ u64(seq)`. AAD is `nguirim/v1/mbox`. `seq` starts at 0 per direction and must increase by exactly 1; a repeat, gap or bad tag is `INTEGRITY`. Any plain message other than `abort` after confirmation is `INTEGRITY`.
 
-| `t` (inside `ct`)   | Fields                                                              | From                                              |
-| ------------------- | ------------------------------------------------------------------- | ------------------------------------------------- |
-| `offer`             | `kind` (`files`\|`text`), `name`, `fileCount`, `bytes`, `wireBytes` | Sender                                            |
-| `lan-hints`         | `addrs`: `[{host, port}]` (at most 32)                              | Sender                                            |
-| `accept` / `reject` | none                                                                | Receiver                                          |
-| `transport`         | `via`: `lan`\|`ws`\|`http`                                          | Receiver (sender may answer `http`, section 7.2)  |
-| `done`              | `ok`, `code?`                                                       | Receiver (also a failed receiver before `accept`) |
+| `t` (inside `ct`)   | Fields                                                                               | From                                              |
+| ------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `offer`             | `kind` (`files`\|`text`), `name`, `fileCount`, `bytes`, optional `size`, `wireBytes` | Sender                                            |
+| `lan-hints`         | `addrs`: `[{host, port}]` (at most 32)                                               | Sender                                            |
+| `accept` / `reject` | none                                                                                 | Receiver                                          |
+| `transport`         | `via`: `lan`\|`ws`\|`http`                                                           | Receiver (sender may answer `http`, section 7.2)  |
+| `done`              | `ok`, `code?`                                                                        | Receiver (also a failed receiver before `accept`) |
+
+`size` is the sum of the file sizes, shown to the user only; `bytes` still sets the stream length and the disk check. The receiver shows `bytes` when `size` is absent.
 
 The receiver rejects an offer where `bytes` is not a non-negative integer up to 2 GiB or `wireBytes` is not the value from section 6.
 

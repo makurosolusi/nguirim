@@ -62,7 +62,7 @@ export async function runReceive(
       signal: ctx.signal,
     });
     const offer: OfferInfo = session.offer;
-    const label = `${stripControl(offer.name)} (${formatBytes(offer.bytes)})`;
+    const label = `${stripControl(offer.name)} (${formatBytes(offer.size ?? offer.bytes)})`;
     if (flags.ask) {
       if (!(await ctx.ask(`Receive ${label}? [Y/n] `)))
         await declineAndThrow(

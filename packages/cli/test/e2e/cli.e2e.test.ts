@@ -89,7 +89,7 @@ async function fingerprint(root: string, rel = ""): Promise<string[]> {
     else
       lines.push(
         `F ${p} ${createHash("sha256")
-          .update(await readFile(join(root, p)))
+          .update(new Uint8Array(await readFile(join(root, p))))
           .digest("hex")}`,
       );
   }

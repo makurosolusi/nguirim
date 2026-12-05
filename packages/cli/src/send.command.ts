@@ -28,9 +28,10 @@ async function filesSource(paths: string[], cwd: string): Promise<Source> {
   const abs = paths.map((p) => resolve(cwd, p));
   const plan = await planTar(abs);
   const files = plan.entries.filter((e) => e.kind === "file").length;
+  const size = plan.entries.reduce((n, e) => n + e.size, 0);
   const name = abs.length === 1 ? basename(abs[0] as string) : `${abs.length} items`;
   return {
-    offer: { kind: "files", name, fileCount: files, bytes: plan.totalBytes },
+    offer: { kind: "files", name, fileCount: files, bytes: plan.totalBytes, size },
     payload: () => createTarStream(plan),
     cleanup: async () => {},
   };
@@ -69,10 +70,10 @@ export async function runSend(
     ctx.err.write(`Code: ${session.code}\nOn the other device run: nguirim ${session.code}\n`);
     await session.transfer(source.offer, source.payload);
     view.progress.finish();
-    const { kind, fileCount, bytes } = source.offer;
+    const { kind, fileCount, bytes, size = bytes } = source.offer;
     const what = kind === "text" ? "text" : plural(fileCount, "file");
     const via = view.via();
-    view.info(`Sent ${what} (${formatBytes(bytes)})${via ? ` via ${viaLabel(via)}` : ""}.`);
+    view.info(`Sent ${what} (${formatBytes(size)})${via ? ` via ${viaLabel(via)}` : ""}.`);
   } finally {
     view.progress.finish();
     await source.cleanup();

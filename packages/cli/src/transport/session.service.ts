@@ -33,6 +33,8 @@ export interface OfferInfo {
   name: string;
   fileCount: number;
   bytes: number;
+  /** Display-only content size; `bytes` stays the integrity/stream length. */
+  size?: number | undefined;
 }
 
 /** Options of `startSend`. */
@@ -121,8 +123,8 @@ export async function startSend(opts: SendOptions) {
         const s = await finish();
         emit({ type: "connected" });
         const total = Number(wireBytes(BigInt(offer.bytes)));
-        const { kind, name, fileCount } = offer;
-        await s.ctrl.send({ t: "offer", kind, name, fileCount, bytes, wireBytes: total });
+        const { kind, name, fileCount, size } = offer;
+        await s.ctrl.send({ t: "offer", kind, name, fileCount, bytes, size, wireBytes: total });
         lan = await senderLan(s);
         await s.ctrl.send({ t: "lan-hints", addrs: lan?.hints ?? [] });
         const answered = (p: Promise<ControlMessage>) =>
@@ -169,6 +171,7 @@ function checkOffer(m: ControlMessage): OfferMessage {
     Number.isSafeInteger(o.bytes) &&
     (o.bytes ?? -1) >= 0 &&
     (o.bytes ?? 0) <= MAX_TRANSFER_BYTES &&
+    (o.size === undefined || (Number.isSafeInteger(o.size) && (o.size ?? -1) >= 0)) &&
     o.wireBytes === Number(wireBytes(BigInt(o.bytes ?? 0)));
   if (!ok) throw transferError(ErrorCode.INTEGRITY, "receive", new Error("malformed offer"));
   return m as OfferMessage;
@@ -238,7 +241,13 @@ export async function startReceive(opts: ReceiveOptions) {
     { once: true },
   );
   return {
-    offer: { kind: offer.kind, name: offer.name, fileCount: offer.fileCount, bytes: offer.bytes },
+    offer: {
+      kind: offer.kind,
+      name: offer.name,
+      fileCount: offer.fileCount,
+      bytes: offer.bytes,
+      size: offer.size,
+    },
     /** Receive into `sink` (decrypted plaintext); resolves after done{ok:true} is sent. */
     async accept(sink: (plain: ReadableStream<Uint8Array>) => Promise<void>): Promise<void> {
       once("accept");

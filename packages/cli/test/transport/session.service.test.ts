@@ -21,7 +21,13 @@ describe("session", () => {
   test("handshake and text round trip (default transport order)", async () => {
     const r = await withTransport(undefined, () => roundTrip(relay.url, text));
     expect(new TextDecoder().decode(r.got)).toBe("halo dari nguirim");
-    expect(r.offer).toEqual({ kind: "text", name: "msg", fileCount: 1, bytes: text.length });
+    expect(r.offer).toEqual({
+      kind: "text",
+      name: "msg",
+      fileCount: 1,
+      bytes: text.length,
+      size: undefined,
+    });
     expect(r.code).toMatch(/^[a-z]+-[a-z]+-[a-z]+$/);
     expect(r.sendEvents.map((e) => e.type).slice(0, 2)).toEqual(["waiting", "connected"]);
     expect(r.recvEvents[0]).toEqual({ type: "connected" });
