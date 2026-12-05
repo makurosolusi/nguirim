@@ -1,0 +1,8 @@
+{
+  "name": "spike-cpace",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@noble/curves": "2.4.0"
+  }
+}
