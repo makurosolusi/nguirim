@@ -10,3 +10,4 @@ spikes/**/out/
 .DS_Store
 .claude/settings.local.json
 .nguirim-tmp-*
+.claude/worktrees/
