@@ -14,7 +14,7 @@ Options:
   -t               send the given words (or stdin) as text
   -s, --server <url>  use another server (or set NGUIRIM_SERVER)
   --ask            ask before receiving
-  --force          overwrite existing files instead of renaming
+  --force          overwrite same-named files (folders merge) instead of renaming
   -q, --quiet      only print errors and the code
   -h, --help       show this help
   -v, --version    show the version

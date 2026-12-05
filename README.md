@@ -52,7 +52,7 @@ nguirim sapi-jambu-kuda -c            # text goes to the clipboard
 | `-c`                               | Send: send the clipboard. Receive: copy received text to the clipboard.                |
 | `-t`                               | Send the words after it (or stdin) as text. Text that starts with `-` goes after `--`. |
 | `--ask`                            | Ask `Receive <name> (<size>)? [Y/n]` before receiving. Default: accept without asking. |
-| `--force`                          | Overwrite existing files and folders instead of renaming.                              |
+| `--force`                          | Overwrite same-named files instead of renaming; existing folders are merged.           |
 | `-q`, `--quiet`                    | Print only errors and the code.                                                        |
 | `-s`, `--server <url>`             | Use another relay.                                                                     |
 | `-h`, `--help` / `-v`, `--version` | Show help / version.                                                                   |

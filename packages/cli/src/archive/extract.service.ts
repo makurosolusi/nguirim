@@ -37,7 +37,7 @@ export interface ExtractResult {
 export interface ExtractOptions {
   /** Maximum total file bytes accepted. */
   maxBytes: number;
-  /** Overwrite existing targets instead of auto-renaming. */
+  /** Overwrite same-named files (merging into existing folders) instead of auto-renaming. */
   force: boolean;
   /** Maximum number of entries (default 100000). */
   maxEntries?: number;
@@ -95,6 +95,17 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
+/** `--force`: moves `src` onto `dest`; directories merge (same-named files are overwritten, others stay). */
+async function mergeInto(src: string, dest: string): Promise<void> {
+  const [from, to] = [await lstat(src), await lstat(dest).catch(() => null)];
+  if (from.isDirectory() && to?.isDirectory()) {
+    for (const child of await readdir(src)) await mergeInto(join(src, child), join(dest, child));
+    return;
+  }
+  if (to) await rm(dest, { recursive: true, force: true }); // file vs directory: incoming wins
+  await rename(src, dest);
+}
+
 /** Moves one top-level entry into destDir; returns the final name. */
 async function place(
   tmp: string,
@@ -105,8 +116,7 @@ async function place(
 ) {
   const src = join(tmp, name);
   if (force) {
-    await rm(join(destDir, name), { recursive: true, force: true });
-    await rename(src, join(destDir, name));
+    await mergeInto(src, join(destDir, name));
     return name;
   }
   for (let n = 0; n < MAX_RENAME_ATTEMPTS; n++) {
@@ -179,7 +189,7 @@ async function writeFile(
 
 /**
  * Extracts a tar stream into destDir via a `.nguirim-tmp-*` scratch dir, moving entries to their
- * final (auto-renamed, or overwritten with `force`) names only after the source ended cleanly.
+ * final (auto-renamed, or merged over existing ones with `force`) names only after the source ended cleanly.
  * Policy violations throw UNSAFE_ARCHIVE, filesystem failures INTERNAL; an error of the source
  * stream is rethrown unchanged (it already carries its own typed code). The scratch dir is
  * always removed.
