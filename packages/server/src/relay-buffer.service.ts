@@ -44,11 +44,9 @@ export class ChunkBuffer {
     return "created";
   }
 
-  /** Returns chunk `i` and frees everything below it; "pending" if not uploaded yet, "gone" if freed. */
+  /** Frees everything below `i` (also when `i` is pending: asking for `i` proves the receiver has all before it), then returns chunk `i`; "pending" if not uploaded yet, "gone" if freed. */
   take(i: number): Uint8Array | "pending" | "gone" {
     if (i < this.freedBelow) return "gone";
-    const chunk = this.chunks.get(i);
-    if (!chunk) return "pending";
     for (const [index, data] of this.chunks) {
       if (index < i) {
         this.chunks.delete(index);
@@ -56,7 +54,7 @@ export class ChunkBuffer {
       }
     }
     this.freedBelow = i;
-    return chunk;
+    return this.chunks.get(i) ?? "pending";
   }
 
   /** Frees every held chunk back to the global budget. */

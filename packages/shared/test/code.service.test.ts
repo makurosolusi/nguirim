@@ -73,6 +73,18 @@ describe("parseCode", () => {
     expect(parseCode("sapi  jambu.-kuda")).toEqual(expected);
   });
 
+  test("accepts underscore and Unicode dashes as separators", () => {
+    expect(parseCode("sapi_jambu_kuda")).toEqual(expected);
+    expect(parseCode("sapi\u2010jambu\u2011kuda")).toEqual(expected);
+    expect(parseCode("sapi\u2013jambu\u2014kuda")).toEqual(expected);
+    expect(parseCode("sapi\u2212jambu\u2015kuda")).toEqual(expected);
+  });
+
+  test("strips control characters from echoed words", () => {
+    const err = parseError("sapi-qq\u001b[31mqq-kuda");
+    expect(err.message).toBe("Unknown word 'qq[31mqq'");
+  });
+
   test("autocorrects a single typo when exactly one word matches", () => {
     expect(parseCode("sapx-jambu-kuda")).toEqual(expected); // substitution
     expect(parseCode("sap-jambu-kuda")).toEqual(expected); // deletion
