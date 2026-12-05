@@ -1,8 +1,7 @@
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { createApp, serveOptions } from "./app.route.ts";
 import { loadConfig } from "./server.config.ts";
-import { type AssetLookup, embeddedAssets } from "./web.route.ts";
+import { type AssetLookup, diskAssets, embeddedAssets } from "./web.route.ts";
 
 const WEB_DIST = join(import.meta.dir, "..", "..", "web", "dist");
 /** Directory the build embeds the landing page under (`--asset=web`, scripts/build-binary.ts). */
@@ -15,11 +14,9 @@ function loadAssets(): AssetLookup {
     Bun.embeddedFiles as (Blob & { name?: string })[],
     EMBEDDED_WEB_DIR,
   );
-  if (assets.size === 0 && existsSync(WEB_DIST)) {
-    for (const rel of new Bun.Glob("**/*").scanSync({ cwd: WEB_DIST })) {
-      const file = Bun.file(join(WEB_DIST, rel));
-      if (file.size > 0) assets.set(rel.replaceAll("\\", "/"), file);
-    }
+  if (assets.size === 0) {
+    for (const [path, file] of diskAssets(WEB_DIST)) assets.set(path, file);
+    if (assets.size === 0) console.warn("landing page not built; run `bun run build:web`");
   }
   if (assets.size === 0) assets.set("index.html", new Blob([FALLBACK_PAGE], { type: "text/html" }));
   return (path) => assets.get(path);

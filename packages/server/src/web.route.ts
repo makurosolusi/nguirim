@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { ErrorCode } from "@nguirim/shared";
 import { Elysia } from "elysia";
 import { ApiError } from "./api.http.ts";
@@ -14,6 +16,17 @@ export function embeddedAssets(files: readonly (Blob & { name?: string })[], dir
   for (const file of files) {
     const name = file.name?.replaceAll("\\", "/");
     if (name?.startsWith(`${dir}/`)) assets.set(name.slice(dir.length + 1), file);
+  }
+  return assets;
+}
+
+/** Reads a built landing page (packages/web/dist) from disk into site-path assets; empty if the dir is missing. */
+export function diskAssets(dir: string) {
+  const assets = new Map<string, Blob>();
+  if (!existsSync(dir)) return assets;
+  for (const rel of new Bun.Glob("**/*").scanSync({ cwd: dir })) {
+    const file = Bun.file(join(dir, rel));
+    if (file.size > 0) assets.set(rel.replaceAll("\\", "/"), file);
   }
   return assets;
 }

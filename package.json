@@ -5,6 +5,9 @@
     "packages/*"
   ],
   "scripts": {
+    "start": "bun packages/server/src/main.ts",
+    "dev": "bun run build:web && bun --watch packages/server/src/main.ts",
+    "cli": "bun packages/cli/src/main.ts",
     "test": "bun run --filter '*' test && bun test ./scripts",
     "typecheck": "tsc -p tsconfig.json --noEmit && bun run --cwd packages/web typecheck",
     "lint": "biome check .",
