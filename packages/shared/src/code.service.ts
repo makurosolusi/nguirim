@@ -49,7 +49,13 @@ function withinOneEdit(a: string, b: string): boolean {
   return long.slice(i + 1) === short.slice(i);
 }
 
-function resolveWord(word: string): string {
+// C0, DEL and C1 controls: user input is echoed in error messages and must not drive the terminal.
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
+// Whitespace, '.', '_', '-', Unicode dashes U+2010-U+2015 and minus U+2212 (phone keyboards autocorrect '-').
+const CODE_SEPARATORS = /[\s._\-\u2010-\u2015\u2212]+/;
+
+function resolveWord(raw: string): string {
+  const word = raw.replace(CONTROL_CHARS, "");
   if (WORD_SET.has(word)) return word;
   const near = WORDLIST.filter((w) => withinOneEdit(w, word));
   if (near.length === 1) return near[0] as string;
@@ -68,7 +74,7 @@ export function parseCode(input: string): { nameplate: string; password: string 
   const words = input
     .trim()
     .toLowerCase()
-    .split(/[\s.-]+/)
+    .split(CODE_SEPARATORS)
     .filter(Boolean);
   if (words.length !== 3) throw new CodeError(SHAPE_MESSAGE, "shape");
   const [nameplate, w2, w3] = words.map(resolveWord) as [string, string, string];
