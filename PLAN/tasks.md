@@ -16,8 +16,8 @@ Status: todo · doing · review · done · blocked
 | T2 | Server: rooms, mailbox, relay HTTP/WS, rate limit, web route | coder | feature/server | T0 | done |
 | T4 | Archive: tar writer/reader, extract policy, hostile fixtures | coder | feature/archive | T0 | done |
 | T6 | Web landing: Vite + React + shadcn, embedded in server | coder | feature/web | T0 | done |
-| T7a | Build scripts, `build:binary(:all)`, SHA256SUMS, install.sh, release.yml | coder | feature/build | T0 | review |
-| T3 | Transport: mailbox client, session, LAN, WS, HTTP, channel picker | coder (opus) | feature/transport | T1, T2 | review |
+| T7a | Build scripts, `build:binary(:all)`, SHA256SUMS, install.sh, release.yml | coder | feature/build | T0 | done |
+| T3 | Transport: mailbox client, session, LAN, WS, HTTP, channel picker | coder (opus) | feature/transport | T1, T2 | done |
 | T5 | CLI UX: args, config, send/receive, tty, clipboard, stdin, progress | coder | feature/cli | T0 (fakes), then T1, T3, T4 | done |
 | T7b | Self-update + minisign verify, release signing | coder | feature/update | T5, T7a | doing |
 | QA | Tester: end-to-end as a user (text, clipboard, files, folder; LAN/WS/HTTP; via tunnel) | tester | — | T5, T7b | todo |
