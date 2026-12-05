@@ -7,6 +7,7 @@ All notable changes to nguirim are listed here. Versions follow [Semantic Versio
 First release.
 
 ### Added
+
 - `nguirim send` for files, folders (several at once), text (`-t`), the clipboard (`-c`) and piped stdin.
 - `nguirim <code>` to receive: files land in the current folder (or `-o <dir>`); text goes to stdout or the clipboard (`-c`).
 - Three-word codes (`sapi-jambu-kuda`) that forgive case, separators and a single typo per word.
