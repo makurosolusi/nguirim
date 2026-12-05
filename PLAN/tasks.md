@@ -19,8 +19,8 @@ Status: todo · doing · review · done · blocked
 | T7a | Build scripts, `build:binary(:all)`, SHA256SUMS, install.sh, release.yml | coder | feature/build | T0 | done |
 | T3 | Transport: mailbox client, session, LAN, WS, HTTP, channel picker | coder (opus) | feature/transport | T1, T2 | done |
 | T5 | CLI UX: args, config, send/receive, tty, clipboard, stdin, progress | coder | feature/cli | T0 (fakes), then T1, T3, T4 | done |
-| T7b | Self-update + minisign verify, release signing | coder | feature/update | T5, T7a | doing |
-| QA | Tester: end-to-end as a user (text, clipboard, files, folder; LAN/WS/HTTP; via tunnel) | tester | — | T5, T7b | todo |
-| DOC | README, CHANGELOG 0.1.0, docs/protocol.md | writer + manager | docs/v1 | QA | todo |
+| T7b | Self-update + minisign verify, release signing | coder | feature/update | T5, T7a | done |
+| QA | Tester: end-to-end as a user (text, clipboard, files, folder; LAN/WS/HTTP; via tunnel) | tester | — | T5, T7b | doing |
+| DOC | README, CHANGELOG 0.1.0, docs/protocol.md | writer + manager | docs/v1 | QA | doing |
 
 Every track: reviewer pass before merge to `main`; merge only with tests green.
