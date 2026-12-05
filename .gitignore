@@ -11,3 +11,7 @@ spikes/**/out/
 .claude/settings.local.json
 .nguirim-tmp-*
 .claude/worktrees/
+.aws/
+.gcp/
+credentials*.json
+service-account*.json
