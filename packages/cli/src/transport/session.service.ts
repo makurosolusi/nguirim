@@ -193,6 +193,9 @@ function checkHints(m: ControlMessage): LanHint[] {
 
 /** Map a sink or stream failure to what the receiver throws; keeps unknown errors as they are. */
 function receiveFailure(err: unknown): unknown {
+  // After PAKE a vanished room means the sender quit (Ctrl-C deletes it), not a bad code.
+  if (err instanceof TransferError && /^ROOM_(NOT_FOUND|EXPIRED)$/.test(err.code))
+    return new TransferError("NETWORK", "The sender stopped the transfer.", { cause: err });
   if (err instanceof IntegrityError) return transferError(ErrorCode.INTEGRITY, "receive", err);
   return err;
 }
@@ -215,8 +218,12 @@ export async function startReceive(opts: ReceiveOptions) {
   try {
     s = await receiverPake(room, code.password);
     emit({ type: "connected" });
-    offer = checkOffer(await s.ctrl.recv());
-    hints = checkHints(await s.ctrl.recv());
+    try {
+      offer = checkOffer(await s.ctrl.recv());
+      hints = checkHints(await s.ctrl.recv());
+    } catch (err) {
+      throw receiveFailure(err);
+    }
   } catch (err) {
     room.close();
     throw err;

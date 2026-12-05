@@ -3,6 +3,7 @@ import { ErrorCode } from "@nguirim/shared";
 import { startReceive, startSend } from "../../src/transport/session.service.ts";
 import { TransferError } from "../../src/transport/transfer.error.ts";
 import {
+  collect,
   random,
   roundTrip,
   startRelay,
@@ -114,6 +115,25 @@ describe("session", () => {
       }),
     );
     expect(new TextDecoder().decode(r.got)).toBe("halo dari nguirim");
+  });
+
+  test("room deleted after confirm: receiver reports the sender stopped (NETWORK)", async () => {
+    await withTransport("http", async () => {
+      const sender = await startSend({ server: relay.url });
+      const sending = sender.transfer({ kind: "files", name: "d", fileCount: 1, bytes: MiB }, () =>
+        streamOf(random(MiB)),
+      );
+      const sendFailed = sending.catch((e) => e);
+      const receiver = await startReceive({ server: relay.url, code: sender.code });
+      relay.store.remove(sender.code.split("-")[0] as string); // what the sender's Ctrl-C does
+      const err = (await receiver
+        .accept(async (p) => void (await collect(p)))
+        .catch((e) => e)) as TransferError;
+      expect(err).toBeInstanceOf(TransferError);
+      expect(err.code).toBe("NETWORK");
+      expect(err.message).toBe("The sender stopped the transfer.");
+      await sendFailed;
+    });
   });
 
   test("sink failure sends done{ok:false}: both sides fail with the sink's code", async () => {
