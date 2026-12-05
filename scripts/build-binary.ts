@@ -2,7 +2,7 @@
 //   (default)   current platform CLI + server into dist/
 //   --package   also gzip/xz every binary and write SHA256SUMS (signing is separate: sign-release.ts)
 //   --all       all CLI targets + server targets, implies --package
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { writeSums } from "./release.checksums.ts";
@@ -30,7 +30,8 @@ const { values: opts } = parseArgs({
     "web-dir": { type: "string" },
   },
 });
-const out = resolve(opts.out ?? join(ROOT, "dist"));
+const DEFAULT_OUT = join(ROOT, "dist");
+const out = resolve(opts.out ?? DEFAULT_OUT);
 const cliEntry = resolve(opts["cli-entry"] ?? join(ROOT, "packages/cli/src/main.ts"));
 const serverEntry = resolve(opts["server-entry"] ?? join(ROOT, "packages/server/src/main.ts"));
 const stage = join(out, ".stage");
@@ -52,7 +53,7 @@ async function compile(entry: string, t: Target, kind: Kind, cwd: string, extra:
   let res = await build(extra);
   // Bytecode needs a CJS entry without top-level await; fall back instead of failing the release.
   if (!res.ok && extra.includes("--bytecode")) {
-    console.warn(`  ${assetName(kind, t)}: --bytecode failed, building without it`);
+    console.warn(`  ${assetName(kind, t)}: --bytecode failed, building without it:\n${res.log}`);
     res = await build(extra.filter((f) => f !== "--bytecode"));
   }
   if (!res.ok) throw new Error(`build ${assetName(kind, t)} failed:\n${res.log}`);
@@ -104,6 +105,10 @@ async function main() {
     throw new Error(`unsupported platform ${process.platform}-${process.arch}`);
   if (!existsSync(cliEntry)) throw new Error(`CLI entry not found: ${cliEntry}`);
 
+  // Never wipe an arbitrary directory: only a missing/empty one or the default dist.
+  if (existsSync(out) && out !== DEFAULT_OUT && readdirSync(out).length > 0) {
+    throw new Error(`refusing to clear non-empty --out ${out}; use an empty or new directory`);
+  }
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const version = JSON.parse(readFileSync(join(ROOT, "packages/cli/package.json"), "utf8")).version;

@@ -12,8 +12,7 @@ const key = process.env.NGUIRIM_SIGN_KEY ?? join(homedir(), ".minisign", "nguiri
 const sums = join(dir, SUMS_FILE);
 
 if (!existsSync(key)) {
-  console.log(`signing skipped: no key at ${key} (set NGUIRIM_SIGN_KEY)`);
-  process.exit(0);
+  throw new Error(`signing key not found at ${key}; set NGUIRIM_SIGN_KEY`);
 }
 if (!existsSync(sums)) throw new Error(`${sums} not found; run build:binary:all first`);
 

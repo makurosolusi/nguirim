@@ -27,7 +27,9 @@ jobs:
         run: |
           version="$(bun -e 'console.log(require("./packages/cli/package.json").version)')"
           test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != cli version v$version"; exit 1; }
+      - run: sudo apt-get install -y minisign shellcheck
       - run: bun run test
+      - run: shellcheck install.sh
       - run: bun run build:binary:all
       - name: Draft release
         env:
