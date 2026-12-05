@@ -107,7 +107,7 @@ describe("session", () => {
         },
       }),
     );
-    expect(r.got).toEqual(text);
+    expect(new TextDecoder().decode(r.got)).toBe("halo dari nguirim");
   });
 
   test("sink failure sends done{ok:false}: both sides fail with the sink's code", async () => {

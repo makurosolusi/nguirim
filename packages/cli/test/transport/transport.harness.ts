@@ -105,7 +105,7 @@ export async function roundTrip(server: URL, data: Uint8Array, hooks: RoundTripH
     },
   });
   await hooks.beforeAccept?.(sender.code);
-  let got = new Uint8Array(0);
+  let got: Uint8Array = new Uint8Array(0);
   await receiver.accept(async (plain) => {
     got = await collect(plain);
   });

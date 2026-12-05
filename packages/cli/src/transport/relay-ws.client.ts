@@ -189,6 +189,7 @@ export function wsReceive(room: RoomClient, first: WebSocket, total: number) {
     };
   };
   attach(ws);
+  room.signal.addEventListener("abort", () => ws.close(CLOSE_NORMAL), { once: true });
   const stream = new ReadableStream<Uint8Array>(
     {
       async pull(ctl) {

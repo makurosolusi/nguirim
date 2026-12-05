@@ -61,7 +61,7 @@ export async function sendOverChannel(
       throw transferError(ErrorCode.INTEGRITY, "send", new Error("LAN chosen without hints"));
     const socket = await withTimeout(lan.selected, LAN_HANDSHAKE_MS, "LAN select");
     onVia("lan");
-    return lanSend(socket, wire());
+    return lanSend(socket, wire(), s.room.signal);
   }
   lan?.close();
   if (msg.via === "ws") {
@@ -90,7 +90,7 @@ export async function receiveOverChannel(
   if (!forced || forced === "lan") {
     const socket = await dialLan(hints, s.keys.lan);
     if (socket) {
-      const stream = lanReceive(socket, total);
+      const stream = lanReceive(socket, total, s.room.signal);
       await s.ctrl.send({ t: "transport", via: "lan" });
       onVia("lan");
       return stream;

@@ -94,20 +94,17 @@ export async function startSend(opts: SendOptions) {
     async transfer(offer: OfferInfo, payload: () => ReadableStream<Uint8Array>): Promise<void> {
       if (started) throw new Error(`transfer() already ran for room ${room.nameplate}`);
       started = true;
-      if (
-        !Number.isSafeInteger(offer.bytes) ||
-        offer.bytes < 0 ||
-        offer.bytes > MAX_TRANSFER_BYTES
-      ) {
-        throw transferError(ErrorCode.TOO_LARGE, "send", new Error(`offer.bytes ${offer.bytes}`));
-      }
       let lan: Awaited<ReturnType<typeof senderLan>> = null;
       try {
+        const { bytes } = offer;
+        if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > MAX_TRANSFER_BYTES) {
+          throw transferError(ErrorCode.TOO_LARGE, "send", new Error(`offer.bytes ${bytes}`));
+        }
         emit({ type: "waiting" });
         const s = await finish();
         emit({ type: "connected" });
         const total = Number(wireBytes(BigInt(offer.bytes)));
-        const { kind, name, fileCount, bytes } = offer;
+        const { kind, name, fileCount } = offer;
         await s.ctrl.send({ t: "offer", kind, name, fileCount, bytes, wireBytes: total });
         lan = await senderLan(s);
         await s.ctrl.send({ t: "lan-hints", addrs: lan?.hints ?? [] });

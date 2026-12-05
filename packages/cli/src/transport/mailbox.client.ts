@@ -98,7 +98,7 @@ export class RoomClient {
   private queue: MailboxMessage[] = [];
   private after = 0;
   private failure: Error | null = null;
-  private wake: (() => void) | null = null;
+  private waiters: (() => void)[] = [];
   private polling = false;
   private stop = new AbortController();
   readonly signal: AbortSignal;
@@ -142,7 +142,7 @@ export class RoomClient {
       if (msg) return msg;
       if (this.failure) throw this.failure;
       await new Promise<void>((r) => {
-        this.wake = r;
+        this.waiters.push(r);
       });
     }
   }
@@ -160,8 +160,7 @@ export class RoomClient {
   }
 
   private notify(): void {
-    this.wake?.();
-    this.wake = null;
+    for (const w of this.waiters.splice(0)) w();
   }
 
   private async poll(): Promise<void> {

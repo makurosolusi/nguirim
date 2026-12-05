@@ -195,8 +195,13 @@ export async function dialLan(hints: LanHint[], kLan: Uint8Array): Promise<Socke
   return winner.socket;
 }
 
-/** Sender: write the wire stream to the selected socket with backpressure. */
-export async function lanSend(socket: Socket, wire: ReadableStream<Uint8Array>): Promise<void> {
+/** Sender: write the wire stream to the selected socket with backpressure; abort destroys it. */
+export async function lanSend(
+  socket: Socket,
+  wire: ReadableStream<Uint8Array>,
+  signal: AbortSignal,
+): Promise<void> {
+  signal.addEventListener("abort", () => socket.destroy(), { once: true });
   const closed = new Promise<never>((_, reject) =>
     socket.once("close", () => reject(networkError("LAN send (connection closed)"))),
   );
@@ -209,8 +214,13 @@ export async function lanSend(socket: Socket, wire: ReadableStream<Uint8Array>):
   await Promise.race([new Promise<void>((r) => socket.end(r)), closed]);
 }
 
-/** Receiver: exactly `total` wire bytes from the selected socket as a stream. */
-export function lanReceive(socket: Socket, total: number): ReadableStream<Uint8Array> {
+/** Receiver: exactly `total` wire bytes from the selected socket as a stream; abort destroys it. */
+export function lanReceive(
+  socket: Socket,
+  total: number,
+  signal: AbortSignal,
+): ReadableStream<Uint8Array> {
+  signal.addEventListener("abort", () => socket.destroy(), { once: true });
   let got = 0;
   return new ReadableStream<Uint8Array>({
     start(ctl) {
