@@ -9,6 +9,8 @@ import type { Runtime } from "./io/runtime.types.ts";
 import type { Transport } from "./io/transport.port.ts";
 import { runReceive } from "./receive.command.ts";
 import { runSend } from "./send.command.ts";
+import { cleanupOldExecutable } from "./update/exe-replace.service.ts";
+import { runUpdate } from "./update/update.command.ts";
 
 /** Grace period after the first Ctrl-C before the process force-quits. */
 const FORCE_EXIT_MS = 2000;
@@ -35,9 +37,16 @@ export async function run(argv: string[], rt: Runtime): Promise<number> {
       await rt.out.write(`${pkg.version}\n`);
       return 0;
     }
-    // HOOK(update): the update track (T7b) replaces this branch with the real `update` command.
     if (args.command === "update") {
-      rt.err.write("Self-update arrives in the next build.\n");
+      await runUpdate({
+        env: rt.env,
+        platform: rt.platform,
+        arch: process.arch,
+        execPath: process.execPath,
+        currentVersion: pkg.version,
+        say: (text) => rt.out.write(text),
+        signal: rt.signal,
+      });
       return 0;
     }
     const server = await resolveServer({
@@ -70,6 +79,7 @@ if (import.meta.main) {
     abort.abort();
     setTimeout(() => process.exit(EXIT_INTERRUPTED), FORCE_EXIT_MS).unref();
   });
+  if (process.platform === "win32") void cleanupOldExecutable(process.execPath);
   const code = await run(process.argv.slice(2), createRuntime(loadTransport, abort.signal));
   process.exit(code);
 }
