@@ -71,7 +71,7 @@ describe("parseCli", () => {
 });
 
 describe("main dispatch", () => {
-  test("-v prints the version, --help prints usage, update prints the hook message", async () => {
+  test("-v prints the version, --help prints usage, update refuses to run under bun", async () => {
     const a = createTestRuntime(createFakeTransport().transport);
     expect(await run(["-v"], a.rt)).toBe(0);
     expect(stdoutText(a.cap)).toMatch(/^\d+\.\d+\.\d+\n$/);
@@ -79,8 +79,8 @@ describe("main dispatch", () => {
     expect(await run(["--help"], b.rt)).toBe(0);
     expect(stdoutText(b.cap)).toContain("Usage:");
     const c = createTestRuntime(createFakeTransport().transport);
-    expect(await run(["update"], c.rt)).toBe(0);
-    expect(stderrText(c.cap)).toBe("Self-update arrives in the next build.\n");
+    expect(await run(["update"], c.rt)).toBe(2); // the test process is bun, not the installed binary
+    expect(stderrText(c.cap)).toContain("Self-update works only for the installed nguirim binary.");
   });
 });
 
