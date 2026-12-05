@@ -195,7 +195,7 @@ Rooms:
 
 - A room is created with sender token only. The first `join` gets the receiver token.
 - Unjoined rooms expire `PAIRING_TTL_S` (600 s) after creation. A room with no WebSocket open expires `ROOM_IDLE_TTL_S` (120 s) after its last authenticated request or WebSocket message. Expired rooms are removed within 10 s, and any request for one gets 410.
-- Rate limits are a token bucket per client IP (IPv6 per /64): `RATE_CREATE_PER_MIN` (10) and `RATE_JOIN_PER_MIN` (20). A refusal carries `Retry-After`. The client IP is the TCP peer, or `CF-Connecting-IP` if it is a valid IP and the peer is loopback (or `TRUST_CF_HEADER=1`).
+- Rate limits are a token bucket per client IP (IPv6 per /64): `RATE_CREATE_PER_MIN` (60) and `RATE_JOIN_PER_MIN` (120). A refusal carries `Retry-After`. The client IP is the TCP peer, or `CF-Connecting-IP` if it is a valid IP and the peer is loopback (or `TRUST_CF_HEADER=1`).
 - Request bodies over 4 MiB + 1 MiB are refused by the server.
 
 ## 9. Errors and exit codes
@@ -234,5 +234,5 @@ A receiver that fails after the offer sends sealed `done{ok:false, code}`; the s
 | Mailbox long-poll / server idle timeout        | 25 s / 30 s                                                                             |
 | Client request timeout                         | 60 s                                                                                    |
 | LAN connect / handshake / data idle            | 1500 ms / 2000 ms / 30 s                                                                |
-| Rate limits                                    | 10 creates and 20 joins per minute per IP                                               |
+| Rate limits                                    | 60 creates and 120 joins per minute per IP                                              |
 | Extraction                                     | 100000 entries; paths up to 4096 bytes, segments up to 255 bytes                        |

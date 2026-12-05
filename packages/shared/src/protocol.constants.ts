@@ -32,5 +32,5 @@ export const LAN_PROBE_MS = 1500;
 export const LAN_HANDSHAKE_MS = 2000;
 
 // Rate limits per IP (/64 for IPv6), requests per minute
-export const RATE_CREATE_PER_MIN = 10;
-export const RATE_JOIN_PER_MIN = 20;
+export const RATE_CREATE_PER_MIN = 60;
+export const RATE_JOIN_PER_MIN = 120;
