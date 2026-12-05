@@ -8,16 +8,19 @@ import { networkError, TransferError, transferError } from "./transfer.error.ts"
 const HTTP_ACCEPTED = 202;
 const HTTP_TOO_MANY = 429;
 const NETWORK_RETRIES = 5;
+const FIRST_POLL_MS = 200;
 /** Give up when the relay keeps us waiting (429 / 202) this long without progress. */
 export const RELAY_STALL_MS = 120_000;
 
 /**
  * Run one chunk request until it gives a final answer: 429/202 wait for Retry-After (bounded by
- * RELAY_STALL_MS), network errors and 5xx retry with backoff. Re-sending a chunk is idempotent.
+ * RELAY_STALL_MS); a 202 polls again after 200 ms, doubling up to Retry-After, so a chunk that
+ * lands soon is fetched soon. Network errors and 5xx retry with backoff. Re-sending a chunk is idempotent.
  */
 async function untilFinal(room: RoomClient, operation: string, make: () => Promise<Response>) {
   const started = Date.now();
   let failures = 0;
+  let polls = 0;
   for (;;) {
     let res: Response;
     try {
@@ -36,7 +39,13 @@ async function untilFinal(room: RoomClient, operation: string, make: () => Promi
     if (Date.now() - started > RELAY_STALL_MS) {
       throw networkError(`${operation} (relay kept us waiting for ${RELAY_STALL_MS} ms)`);
     }
-    await sleep(wait ? retryAfterMs(res) : 250 * 2 ** failures, room.signal);
+    const delay =
+      res.status === HTTP_ACCEPTED
+        ? Math.min(retryAfterMs(res), FIRST_POLL_MS * 2 ** polls++)
+        : wait
+          ? retryAfterMs(res)
+          : 250 * 2 ** failures;
+    await sleep(delay, room.signal);
   }
 }
 

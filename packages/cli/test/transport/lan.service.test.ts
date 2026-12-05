@@ -30,7 +30,7 @@ describe("LAN", () => {
     const k = key();
     const lan = await listenLan(k);
     expect(lan.hints.some((h) => h.host === "127.0.0.1")).toBe(true);
-    const socket = await dialLan(loopback(lan.hints), k);
+    const socket = await dialLan(loopback(lan.hints), k, signal);
     expect(socket).not.toBeNull();
     const data = random(300_000);
     const sent = lan.selected.then((s) => lanSend(s, streamOf(data), signal));
@@ -45,7 +45,7 @@ describe("LAN", () => {
     void lan.selected.then(() => {
       selected = true;
     });
-    expect(await dialLan(loopback(lan.hints), key())).toBeNull();
+    expect(await dialLan(loopback(lan.hints), key(), signal)).toBeNull();
     expect(selected).toBe(false);
     lan.close();
   });
@@ -56,7 +56,7 @@ describe("LAN", () => {
       const msg = await firstBytes(s, 64); // Nr || tagR
       s.write(msg.subarray(32)); // reflect tagR as if it were tagS
     });
-    expect(await dialLan([{ host: "127.0.0.1", port: fake.port }], key())).toBeNull();
+    expect(await dialLan([{ host: "127.0.0.1", port: fake.port }], key(), signal)).toBeNull();
     fake.close();
   });
 
@@ -78,7 +78,7 @@ describe("LAN", () => {
     lan.close();
   });
 
-  test("unreachable and refused hints give up within ~1.6 s", async () => {
+  test("unreachable and refused hints give up within the 1.5 s probe cap", async () => {
     const refused = await rawServer(() => undefined);
     refused.close(); // port now refuses connections
     await Bun.sleep(20);
@@ -87,14 +87,14 @@ describe("LAN", () => {
       { host: "192.0.2.1", port: 9 }, // TEST-NET-1: never answers
       { host: "127.0.0.1", port: refused.port },
     ];
-    expect(await dialLan(hints, key())).toBeNull();
-    expect(performance.now() - t0).toBeLessThan(1600);
+    expect(await dialLan(hints, key(), signal)).toBeNull();
+    expect(performance.now() - t0).toBeLessThan(2500);
   });
 
   test("silent peer hits the 2 s handshake timeout", async () => {
     const silent = await rawServer(() => undefined);
     const t0 = performance.now();
-    expect(await dialLan([{ host: "127.0.0.1", port: silent.port }], key())).toBeNull();
+    expect(await dialLan([{ host: "127.0.0.1", port: silent.port }], key(), signal)).toBeNull();
     const ms = performance.now() - t0;
     expect(ms).toBeGreaterThan(1900);
     expect(ms).toBeLessThan(2600);

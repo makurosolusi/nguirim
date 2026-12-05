@@ -4,7 +4,8 @@
  * before the first byte it answers `transport{via:"http"}`. Nothing switches after the first byte.
  *
  * NGUIRIM_TRANSPORT=lan|ws|http forces a single transport on both sides (tests and debugging);
- * a forced transport that fails is an error instead of a fallback.
+ * a forced transport that fails is an error instead of a fallback. NGUIRIM_TRANSPORT=relay skips
+ * LAN but keeps the normal WS → HTTP fallback.
  */
 
 import { ErrorCode, LAN_HANDSHAKE_MS, type TransportMessage } from "@nguirim/shared";
@@ -18,17 +19,23 @@ import { networkError, transferError } from "./transfer.error.ts";
 /** A data transport. */
 export type Via = TransportMessage["via"];
 
-/** Transport forced by NGUIRIM_TRANSPORT, or null for the normal LAN → WS → HTTP order. */
-export function forcedTransport(): Via | null {
+/** Transport forced by NGUIRIM_TRANSPORT ("relay" = no LAN), or null for LAN → WS → HTTP. */
+export function forcedTransport(): Via | "relay" | null {
   const v = process.env.NGUIRIM_TRANSPORT;
-  return v === "lan" || v === "ws" || v === "http" ? v : null;
+  return v === "lan" || v === "ws" || v === "http" || v === "relay" ? v : null;
 }
 
-/** Resolve `p` or fail with NETWORK after `ms`. */
-export async function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+/** Resolve `p` or fail after `ms` with `error` (default: NETWORK naming `what`). */
+export async function withTimeout<T>(
+  p: Promise<T>,
+  ms: number,
+  what: string,
+  error?: (cause: Error) => Error,
+): Promise<T> {
   const stop = new AbortController();
   const timeout = sleep(ms, stop.signal).then(() => {
-    throw networkError(`${what} (timed out after ${ms} ms)`);
+    const cause = new Error(`${what} timed out after ${ms} ms`);
+    throw error ? error(cause) : networkError(what, cause);
   });
   timeout.catch(() => undefined); // cancelled when `p` settles first
   try {
@@ -41,7 +48,7 @@ export async function withTimeout<T>(p: Promise<T>, ms: number, what: string): P
 /** Sender: start the LAN listener unless a relay transport is forced. */
 export async function senderLan(s: Session) {
   const forced = forcedTransport();
-  if (forced === "ws" || forced === "http") return null;
+  if (forced && forced !== "lan") return null;
   return listenLan(s.keys.lan);
 }
 
@@ -88,7 +95,7 @@ export async function receiveOverChannel(
 ): Promise<ReadableStream<Uint8Array>> {
   const forced = forcedTransport();
   if (!forced || forced === "lan") {
-    const socket = await dialLan(hints, s.keys.lan);
+    const socket = await dialLan(hints, s.keys.lan, s.room.signal);
     if (socket) {
       const stream = lanReceive(socket, total, s.room.signal);
       await s.ctrl.send({ t: "transport", via: "lan" });

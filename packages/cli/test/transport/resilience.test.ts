@@ -1,7 +1,7 @@
-import { afterAll, describe, expect, test } from "bun:test";
-import { WS_SERVER_CAP } from "@nguirim/shared";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { WS_ACK_WINDOW, WS_SERVER_CAP } from "@nguirim/shared";
 import { concat } from "../../src/crypto/bytes.util.ts";
-import { startReceive, startSend } from "../../src/transport/session.service.ts";
+import { senderTimeouts, startReceive, startSend } from "../../src/transport/session.service.ts";
 import {
   digest,
   generated,
@@ -16,20 +16,23 @@ import {
 const MiB = 1024 * 1024;
 const relay = startRelay();
 const tightRelay = startRelay({ roomBufferChunks: 2 });
+const defaults = { ...senderTimeouts };
+afterEach(() => Object.assign(senderTimeouts, defaults));
 afterAll(() => {
   relay.stop();
   tightRelay.stop();
 });
+const npOf = (code: string) => code.split("-")[0] as string;
 
 describe("relay resilience", () => {
-  test("WebSocket killed mid-transfer resumes byte-identical", async () => {
+  test("WebSocket killed on both sides mid-transfer resumes byte-identical", async () => {
     const data = random(20 * MiB);
     let killed = 0;
     const r = await withTransport("ws", () =>
       roundTrip(relay.url, data, {
         onReceiveEvent: (e, code) => {
           if (e.type !== "progress" || killed || e.bytes < 6 * MiB) return;
-          const pipe = relay.room(code.split("-")[0] as string)?.pipe;
+          const pipe = relay.room(npOf(code))?.pipe;
           for (const ws of [pipe?.sockets.s, pipe?.sockets.r]) {
             if (ws) {
               ws.close(1011, "test kill");
@@ -44,7 +47,60 @@ describe("relay resilience", () => {
     expect(Buffer.compare(r.got, data)).toBe(0);
   }, 30_000);
 
-  test("HTTP chunks survive 429 (buffer full) and 202 (not uploaded yet)", async () => {
+  test("only the receiver drops and queued frames are lost: rewind resends them", async () => {
+    const data = random(20 * MiB);
+    let lost = 0;
+    let killed = false;
+    const r = await withTransport("ws", () =>
+      roundTrip(relay.url, data, {
+        onReceiveEvent: (e, code) => {
+          if (e.type !== "progress" || killed || e.bytes < 4 * MiB) return;
+          killed = true;
+          const room = relay.room(npOf(code));
+          room?.pipe.sockets.r?.close(1011, "test kill receiver");
+          // While the receiver is away the relay queues the sender's frames; drop the first one.
+          const drop = setInterval(() => {
+            const frame = room?.pipe.queue.r.shift();
+            if (!room || !frame) return;
+            const size = typeof frame === "string" ? frame.length : frame.byteLength;
+            room.pipe.queuedBytes.r -= size;
+            relay.store.release(size);
+            lost++;
+            clearInterval(drop);
+          }, 2);
+          setTimeout(() => clearInterval(drop), 2000);
+        },
+      }),
+    );
+    expect(lost).toBe(1);
+    expect(viaOf(r.recvEvents)).toEqual(["ws"]);
+    expect(Buffer.compare(r.got, data)).toBe(0);
+  }, 30_000);
+
+  test("sender's WebSocket fails before the first byte: both switch to HTTP (amendment 6)", async () => {
+    const Real = globalThis.WebSocket;
+    // test-only: the sender's socket goes to a closed port, the receiver's to the relay.
+    globalThis.WebSocket = class extends Real {
+      constructor(url: string | URL, opts?: Bun.WebSocketOptions) {
+        const np = new URL(String(url)).pathname.split("/")[3] ?? "";
+        const sender = `Bearer ${relay.room(np)?.tokens.s}`;
+        const auth = (opts as { headers?: Record<string, string> })?.headers?.authorization;
+        super(auth === sender ? "ws://127.0.0.1:1/" : url, opts);
+      }
+    } as typeof WebSocket;
+    try {
+      const data = random(5 * MiB);
+      const r = await withTransport("relay", () => roundTrip(relay.url, data));
+      expect(viaOf(r.sendEvents)).toEqual(["http"]);
+      expect(viaOf(r.recvEvents)).toEqual(["http"]);
+      expect(Buffer.compare(r.got, data)).toBe(0);
+    } finally {
+      globalThis.WebSocket = Real;
+    }
+  }, 30_000);
+
+  test("HTTP survives 429/202, and the done wait covers the receiver still draining", async () => {
+    senderTimeouts.doneWaitMs = 200; // far below the receiver's drain time after the last PUT
     const statuses: number[] = [];
     const realFetch = globalThis.fetch;
     globalThis.fetch = (async (input: Request | URL | string, init?: RequestInit) => {
@@ -65,7 +121,7 @@ describe("relay resilience", () => {
       await withTransport("http", () =>
         receiver.accept(async (plain) => {
           for await (const c of plain) {
-            if (first) await Bun.sleep(1500); // slow start: the sender fills the relay buffer
+            await Bun.sleep(first ? 1500 : 3); // slow start fills the buffer, then a slow drain
             first = false;
             chunks.push(c);
           }
@@ -80,20 +136,23 @@ describe("relay resilience", () => {
     expect(statuses).toContain(202);
   }, 30_000);
 
-  test("throttled 64 MiB over WS: bounded relay queue and RSS growth < 64 MiB", async () => {
+  test("throttled 64 MiB over WS: relay holds ≤ the sender window, RSS growth < 64 MiB", async () => {
     const total = 64 * MiB;
     const expected = await digest(generated(total, 7));
     Bun.gc(true);
     const rss0 = process.memoryUsage().rss;
     let peakRss = rss0;
-    let peakQueue = 0;
+    let peakHeld = 0;
+    let connectedSamples = 0;
     const sender = await startSend({ server: relay.url });
-    const np = sender.code.split("-")[0] as string;
     const sample = setInterval(() => {
       peakRss = Math.max(peakRss, process.memoryUsage().rss);
-      const pipe = relay.room(np)?.pipe;
-      if (pipe) peakQueue = Math.max(peakQueue, pipe.queuedBytes.r, pipe.queuedBytes.s);
-    }, 20);
+      const pipe = relay.room(npOf(sender.code))?.pipe;
+      if (!pipe?.sockets.r || !pipe.sockets.s) return;
+      connectedSamples++;
+      const held = pipe.sockets.r.getBufferedAmount() + pipe.queuedBytes.r;
+      peakHeld = Math.max(peakHeld, held);
+    }, 5);
     try {
       const offer = { kind: "files" as const, name: "big", fileCount: 1, bytes: total };
       const sending = withTransport("ws", () => sender.transfer(offer, () => generated(total, 7)));
@@ -109,7 +168,9 @@ describe("relay resilience", () => {
     } finally {
       clearInterval(sample);
     }
-    expect(peakQueue).toBeLessThanOrEqual(WS_SERVER_CAP);
+    expect(connectedSamples).toBeGreaterThan(10);
+    expect(peakHeld).toBeLessThanOrEqual(WS_ACK_WINDOW + 64 * 1024);
+    expect(peakHeld).toBeLessThan(WS_SERVER_CAP);
     expect(peakRss - rss0).toBeLessThan(64 * MiB);
   }, 40_000);
 });

@@ -124,10 +124,11 @@ export class RoomClient {
     return endpoint(this.server, `v1/rooms/${np}${sub ? `/${sub}` : ""}`);
   }
 
-  /** Post one plain mailbox message. */
-  async post(msg: MailboxMessage): Promise<void> {
+  /** Post one plain mailbox message; `detached` ignores the abort signal (last words on cancel). */
+  async post(msg: MailboxMessage, detached = false): Promise<void> {
+    const signal = detached ? undefined : this.signal;
     const init = { method: "POST", headers: this.auth, body: JSON.stringify(msg) };
-    const res = await relayFetch(this.url("mailbox"), init, `mailbox post ${msg.t}`, this.signal);
+    const res = await relayFetch(this.url("mailbox"), init, `mailbox post ${msg.t}`, signal);
     if (!res.ok) throw await relayError(res, this.role, `mailbox post ${msg.t}`);
   }
 

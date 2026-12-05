@@ -46,11 +46,11 @@ export class ControlChannel {
     this.in = new SeqTracker(send === "s2r" ? "r2s" : "s2r");
   }
 
-  /** Seal and post one control message. */
-  async send(msg: ControlMessage): Promise<void> {
+  /** Seal and post one control message; `detached` still posts after the user aborted. */
+  async send(msg: ControlMessage, detached = false): Promise<void> {
     const seq = this.out.next();
     const ct = await sealControl(this.keys, this.out.dir, seq, msg);
-    await this.room.post({ t: "sealed", seq, ct: b64(ct) });
+    await this.room.post({ t: "sealed", seq, ct: b64(ct) }, detached);
   }
 
   /** Next authenticated control message from the peer. */
@@ -91,18 +91,21 @@ async function expect<T extends MailboxMessage["t"]>(room: RoomClient, t: T) {
   return m as Extract<MailboxMessage, { t: T }>;
 }
 
-const point = (y: unknown, role: "send" | "receive"): Uint8Array => {
+/** Decode a 32-byte CPace point; anything else is a failed handshake (null). */
+const point = (y: unknown): Uint8Array | null => {
   const b = unb64(y);
-  if (b.length !== POINT_BYTES)
-    throw transferError(ErrorCode.WRONG_CODE, role, new Error("bad point"));
-  return b;
+  return b.length === POINT_BYTES ? b : null;
 };
 
-/** Wrong code on the sender: tell the receiver, delete the room, throw WRONG_CODE. */
-async function senderWrongCode(room: RoomClient, cause: unknown): Promise<never> {
-  await room.post({ t: "abort", code: ErrorCode.WRONG_CODE }).catch(() => undefined); // room is deleted next
+/**
+ * Failed handshake (wrong code or invalid point): post a plain abort (allowed before confirm),
+ * delete the room so the code cannot be retried, throw WRONG_CODE for this side.
+ */
+async function wrongCode(room: RoomClient, cause: unknown): Promise<never> {
+  // Best effort on both: we are already failing and the relay expires the room anyway.
+  await room.post({ t: "abort", code: ErrorCode.WRONG_CODE }).catch(() => undefined);
   await room.remove();
-  throw transferError(ErrorCode.WRONG_CODE, "send", cause);
+  throw transferError(ErrorCode.WRONG_CODE, room.role, cause);
 }
 
 /** Sender step 1: post the CPace message; the returned function finishes once the receiver answers. */
@@ -117,17 +120,18 @@ export async function senderPake(room: RoomClient, secret: string) {
   await room.post({ t: "pake", sid: b64(sid), y: b64(party.y) });
   return async function finish(): Promise<Session> {
     const ya = party.y;
-    const yb = point((await expect(room, "pake")).y, "send");
+    const yb = point((await expect(room, "pake")).y);
+    if (!yb) return wrongCode(room, new Error("receiver point is not 32 bytes"));
     let isk: Uint8Array;
     try {
       isk = party.finish(yb, AD_RECEIVER, "initiator");
     } catch (err) {
-      return senderWrongCode(room, err);
+      return wrongCode(room, err);
     }
     const keys = await deriveSessionKeys(isk, sid);
     const mac = unb64((await expect(room, "confirm")).mac);
     if (!verifyConfirm(keys.confirmR, ya, yb, mac))
-      return senderWrongCode(room, new Error("bad confirm"));
+      return wrongCode(room, new Error("bad confirm"));
     await room.post({ t: "confirm", mac: b64(confirmMac(keys.confirmS, ya, yb)) });
     return { room, isk, keys, ctrl: new ControlChannel(room, keys) };
   };
@@ -137,10 +141,8 @@ export async function senderPake(room: RoomClient, secret: string) {
 export async function receiverPake(room: RoomClient, password: string): Promise<Session> {
   const first = await expect(room, "pake");
   const sid = unb64(first.sid);
-  const ya = point(first.y, "receive");
-  if (sid.length !== SID_BYTES) {
-    throw transferError(ErrorCode.INTEGRITY, "receive", new Error("bad sid length"));
-  }
+  const ya = point(first.y);
+  if (!ya || sid.length !== SID_BYTES) return wrongCode(room, new Error("malformed sender pake"));
   const party = cpaceStart({
     prs: utf8(password),
     ci: channelId(room.nameplate),
@@ -152,7 +154,7 @@ export async function receiverPake(room: RoomClient, password: string): Promise<
   try {
     isk = party.finish(ya, AD_SENDER, "responder");
   } catch (err) {
-    throw transferError(ErrorCode.WRONG_CODE, "receive", err);
+    return wrongCode(room, err);
   }
   const keys = await deriveSessionKeys(isk, sid);
   await room.post({ t: "pake", y: b64(yb) });
@@ -166,9 +168,6 @@ export async function receiverPake(room: RoomClient, password: string): Promise<
     if (gone) throw transferError(ErrorCode.WRONG_CODE, "receive", err);
     throw err;
   }
-  if (!verifyConfirm(keys.confirmS, ya, yb, mac)) {
-    await room.post({ t: "abort", code: ErrorCode.WRONG_CODE }).catch(() => undefined); // already failing
-    throw transferError(ErrorCode.WRONG_CODE, "receive", new Error("bad confirm"));
-  }
+  if (!verifyConfirm(keys.confirmS, ya, yb, mac)) return wrongCode(room, new Error("bad confirm"));
   return { room, isk, keys, ctrl: new ControlChannel(room, keys) };
 }

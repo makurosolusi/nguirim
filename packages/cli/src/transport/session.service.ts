@@ -9,6 +9,7 @@ import {
   type LanHintsMessage,
   MAX_TRANSFER_BYTES,
   type OfferMessage,
+  PAIRING_TTL_S,
   parseCode,
 } from "@nguirim/shared";
 import { IntegrityError } from "../crypto/integrity.error.ts";
@@ -49,8 +50,13 @@ export interface ReceiveOptions {
   signal?: AbortSignal;
 }
 
-/** Sender waits this long for the receiver's `done` after the last byte (amendment 5). */
-const DONE_WAIT_MS = 60_000;
+/**
+ * Sender-side waits; mutable only so tests can shorten them. `doneWaitMs`: after the last byte
+ * (amendment 5), extended by the streaming time because over HTTP the receiver may still be
+ * draining the relay buffer, which it empties at about the rate we filled it. `answerWaitMs`:
+ * for accept/reject/transport, matching the pairing TTL.
+ */
+export const senderTimeouts = { doneWaitMs: 60_000, answerWaitMs: PAIRING_TTL_S * 1000 };
 const MAX_LAN_HINTS = 32;
 const MAX_PORT = 65_535;
 
@@ -71,6 +77,17 @@ function progress(total: number, emit: (e: TransferEvent) => void, onEnd = ignor
 
 const unexpected = (role: "send" | "receive", m: ControlMessage, want: string) =>
   transferError(ErrorCode.INTEGRITY, role, new Error(`expected ${want}, got ${m.t}`));
+
+const noAnswer = (cause: Error) =>
+  new TransferError("NETWORK", "The receiver never answered — run send again.", { cause });
+const noDone = (cause: Error) =>
+  new TransferError(
+    "NETWORK",
+    "The receiver never confirmed it got everything — check with them.",
+    {
+      cause,
+    },
+  );
 
 /** The receiver reported a failure with sealed done{ok:false, code}. */
 function peerFailed(m: DoneMessage): TransferError {
@@ -108,11 +125,13 @@ export async function startSend(opts: SendOptions) {
         await s.ctrl.send({ t: "offer", kind, name, fileCount, bytes, wireBytes: total });
         lan = await senderLan(s);
         await s.ctrl.send({ t: "lan-hints", addrs: lan?.hints ?? [] });
-        const answer = await s.ctrl.recv();
+        const answered = (p: Promise<ControlMessage>) =>
+          withTimeout(p, senderTimeouts.answerWaitMs, "waiting for the receiver", noAnswer);
+        const answer = await answered(s.ctrl.recv());
         if (answer.t === "reject") throw transferError(ErrorCode.REJECTED, "send");
         if (answer.t === "done" && !answer.ok) throw peerFailed(answer);
         if (answer.t !== "accept") throw unexpected("send", answer, "accept");
-        const via = await s.ctrl.recv();
+        const via = await answered(s.ctrl.recv());
         if (via.t !== "transport") throw unexpected("send", via, "transport");
         const peer = s.ctrl.recv();
         peer.catch(ignore); // raced below; failures surface there
@@ -120,12 +139,14 @@ export async function startSend(opts: SendOptions) {
           payload()
             .pipeThrough(progress(offer.bytes, emit))
             .pipeThrough(createSealStream(s.isk, BigInt(offer.bytes)));
+        const streamStart = Date.now();
         const sending = sendOverChannel(s, lan, via, total, wire, (v) =>
           emit({ type: "transport", via: v }),
         );
         sending.catch(ignore); // raced below; a done{ok} that wins makes later send errors moot
         const early = await Promise.race([sending.then(() => null), peer]);
-        const done = early ?? (await withTimeout(peer, DONE_WAIT_MS, "waiting for done"));
+        const doneMs = senderTimeouts.doneWaitMs + (Date.now() - streamStart);
+        const done = early ?? (await withTimeout(peer, doneMs, "waiting for done", noDone));
         if (done.t !== "done") throw unexpected("send", done, "done");
         if (!done.ok) throw peerFailed(done);
       } finally {
@@ -203,6 +224,19 @@ export async function startReceive(opts: ReceiveOptions) {
       throw new Error(`${what}() after the offer was already answered (room ${room.nameplate})`);
     answered = true;
   };
+  // Ctrl-C before answering (e.g. at an --ask prompt): tell the sender instead of leaving it waiting.
+  opts.signal?.addEventListener(
+    "abort",
+    () => {
+      if (answered) return;
+      answered = true;
+      void s.ctrl
+        .send({ t: "done", ok: false, code: ErrorCode.REJECTED }, true)
+        .catch(ignore) // best effort: the sender also bounds its wait
+        .finally(() => room.close());
+    },
+    { once: true },
+  );
   return {
     offer: { kind: offer.kind, name: offer.name, fileCount: offer.fileCount, bytes: offer.bytes },
     /** Receive into `sink` (decrypted plaintext); resolves after done{ok:true} is sent. */
@@ -219,17 +253,19 @@ export async function startReceive(opts: ReceiveOptions) {
             complete = true;
           }),
         );
-        try {
-          await sink(plain);
-          if (!complete) throw new Error("sink returned before the stream ended");
-        } catch (err) {
-          const failure = receiveFailure(err);
-          const c = (failure as { code?: unknown }).code;
-          await s.ctrl
-            .send({ t: "done", ok: false, ...(isErrorCode(c) ? { code: c } : {}) })
-            .catch(ignore); // already failing; the sender times out waiting for done
-          throw failure;
-        }
+        await sink(plain);
+        if (!complete) throw new Error("sink returned before the stream ended");
+      } catch (err) {
+        const failure = receiveFailure(err);
+        const c = (failure as { code?: unknown }).code;
+        // Detached so the sender hears about it even when the user aborted.
+        await s.ctrl
+          .send({ t: "done", ok: false, ...(isErrorCode(c) ? { code: c } : {}) }, true)
+          .catch(ignore); // already failing; the sender bounds its wait for done
+        room.close();
+        throw failure;
+      }
+      try {
         await s.ctrl.send({ t: "done", ok: true });
       } finally {
         room.close();

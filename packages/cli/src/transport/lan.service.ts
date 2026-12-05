@@ -16,6 +16,9 @@ const NONCE_BYTES = 32;
 const TAG_BYTES = 32;
 const SELECT = 0x01;
 const MAX_PENDING_SOCKETS = 32;
+/** A data socket with no traffic this long is dead: destroy it (NETWORK, exit 6). */
+const LAN_IDLE_MS = 30_000;
+const KEEPALIVE_DELAY_MS = 5000;
 
 /** One address the receiver may dial. */
 export interface LanHint {
@@ -146,8 +149,13 @@ async function handshakeS(socket: Socket, kLan: Uint8Array): Promise<boolean> {
   }
 }
 
-async function handshakeR(hint: LanHint, kLan: Uint8Array): Promise<SocketReader> {
+async function handshakeR(
+  hint: LanHint,
+  kLan: Uint8Array,
+  signal: AbortSignal,
+): Promise<SocketReader> {
   const socket = connect({ host: hint.host, port: hint.port });
+  signal.addEventListener("abort", () => socket.destroy(), { once: true });
   const reader = new SocketReader(socket);
   try {
     await new Promise<void>((resolve, reject) => {
@@ -176,15 +184,21 @@ async function handshakeR(hint: LanHint, kLan: Uint8Array): Promise<SocketReader
 }
 
 /** Receiver: dial all hints, keep the first authenticated socket (selected), or null if none. */
-export async function dialLan(hints: LanHint[], kLan: Uint8Array): Promise<Socket | null> {
+export async function dialLan(
+  hints: LanHint[],
+  kLan: Uint8Array,
+  signal: AbortSignal,
+): Promise<Socket | null> {
   if (hints.length === 0) return null;
-  const attempts = hints.map((h) => handshakeR(h, kLan));
-  let winner: SocketReader;
+  const attempts = hints.map((h) => handshakeR(h, kLan, signal));
+  let winner: SocketReader | null = null;
   try {
     winner = await Promise.any(attempts);
   } catch {
-    return null; // AggregateError: no hint answered with the right key
+    winner = null; // AggregateError: no hint answered with the right key
   }
+  if (signal.aborted) throw networkError("LAN connect", signal.reason);
+  if (!winner) return null;
   winner.socket.write(Uint8Array.of(SELECT));
   for (const a of attempts) {
     void a.then(
@@ -195,13 +209,20 @@ export async function dialLan(hints: LanHint[], kLan: Uint8Array): Promise<Socke
   return winner.socket;
 }
 
-/** Sender: write the wire stream to the selected socket with backpressure; abort destroys it. */
+/** Data-phase socket hygiene: abort and inactivity destroy it; TCP keepalive spots dead peers. */
+function guard(socket: Socket, signal: AbortSignal): void {
+  signal.addEventListener("abort", () => socket.destroy(), { once: true });
+  socket.setKeepAlive(true, KEEPALIVE_DELAY_MS);
+  socket.setTimeout(LAN_IDLE_MS, () => socket.destroy());
+}
+
+/** Sender: write the wire stream to the selected socket with backpressure; abort or 30 s idle destroys it. */
 export async function lanSend(
   socket: Socket,
   wire: ReadableStream<Uint8Array>,
   signal: AbortSignal,
 ): Promise<void> {
-  signal.addEventListener("abort", () => socket.destroy(), { once: true });
+  guard(socket, signal);
   const closed = new Promise<never>((_, reject) =>
     socket.once("close", () => reject(networkError("LAN send (connection closed)"))),
   );
@@ -214,13 +235,13 @@ export async function lanSend(
   await Promise.race([new Promise<void>((r) => socket.end(r)), closed]);
 }
 
-/** Receiver: exactly `total` wire bytes from the selected socket as a stream; abort destroys it. */
+/** Receiver: exactly `total` wire bytes from the selected socket as a stream; abort or 30 s idle destroys it. */
 export function lanReceive(
   socket: Socket,
   total: number,
   signal: AbortSignal,
 ): ReadableStream<Uint8Array> {
-  signal.addEventListener("abort", () => socket.destroy(), { once: true });
+  guard(socket, signal);
   let got = 0;
   return new ReadableStream<Uint8Array>({
     start(ctl) {

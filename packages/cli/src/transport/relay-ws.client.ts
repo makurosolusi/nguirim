@@ -1,7 +1,8 @@
 /**
  * WebSocket relay (PLAN §2.5): S→R frames `[u64 offset][≤ 1 MiB]`, R→S `{t:"ack", offset}` per frame.
- * The sender keeps ≤ 8 MiB of unacked ciphertext and, after a reconnect, retransmits exactly that
- * buffer (amendment 3: no re-encryption). Both sides reconnect up to 5 times (0.5 → 8 s backoff).
+ * The sender keeps ≤ 8 MiB of unacked ciphertext and retransmits exactly that buffer (amendment 3:
+ * no re-encryption) after its own reconnect or when the receiver asks with `{resume:true}`.
+ * Both sides reconnect up to 5 times (0.5 → 8 s backoff).
  */
 
 import { ErrorCode, REQUEST_TIMEOUT_MS, WS_ACK_WINDOW, WS_FRAME_SIZE } from "@nguirim/shared";
@@ -20,15 +21,22 @@ export function openWs(room: RoomClient): Promise<WebSocket> {
   const url = room.url("ws");
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return new Promise((resolve, reject) => {
+    if (room.signal.aborted) return reject(networkError("websocket open", room.signal.reason));
     const ws = new WebSocket(url, { headers: room.auth });
     ws.binaryType = "arraybuffer";
-    const timer = setTimeout(() => ws.close(), REQUEST_TIMEOUT_MS);
-    ws.onopen = () => {
+    const stop = () => ws.close();
+    const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
+    room.signal.addEventListener("abort", stop, { once: true });
+    const settle = () => {
       clearTimeout(timer);
+      room.signal.removeEventListener("abort", stop);
+    };
+    ws.onopen = () => {
+      settle();
       resolve(ws);
     };
     ws.onclose = (e) => {
-      clearTimeout(timer);
+      settle();
       reject(networkError(`websocket open (close ${e.code})`));
     };
   });
@@ -82,11 +90,13 @@ const frameOf = (offset: number, data: Uint8Array) => {
   return { end: offset + data.length, bytes: f };
 };
 
-function parseAck(data: unknown): number | null {
+/** `{t:"ack", offset, resume?}`; `resume` asks the sender to resend from `offset`. */
+function parseAck(data: unknown): { offset: number; resume: boolean } | null {
   if (typeof data !== "string") return null;
   try {
-    const m = JSON.parse(data) as { t?: unknown; offset?: unknown };
-    return m.t === "ack" && Number.isSafeInteger(m.offset) ? (m.offset as number) : null;
+    const m = JSON.parse(data) as { t?: unknown; offset?: unknown; resume?: unknown };
+    if (m.t !== "ack" || !Number.isSafeInteger(m.offset)) return null;
+    return { offset: m.offset as number, resume: m.resume === true };
   } catch {
     return null; // not an ack: ignore stray text frames
   }
@@ -109,9 +119,12 @@ export async function wsSend(
   const attach = (s: WebSocket) => {
     s.onmessage = (e) => {
       const a = parseAck(e.data);
-      if (s !== ws || a === null || a <= acked || a > sentEnd) return;
-      acked = a;
-      while (unacked[0] && unacked[0].end <= acked) unacked.shift();
+      if (s !== ws || a === null || a.offset > sentEnd) return;
+      if (a.offset > acked) {
+        acked = a.offset;
+        while (unacked[0] && unacked[0].end <= acked) unacked.shift();
+      }
+      if (a.resume) for (const f of unacked) if (f.end > a.offset) s.send(f.bytes);
       poke();
     };
     s.onclose = (e) => {
@@ -146,8 +159,9 @@ export async function wsSend(
 
 /**
  * Receive `total` wire bytes over `first` (already open). Frames are acked as the consumer pulls
- * them, so a slow consumer stalls the sender's window instead of growing memory. `ready` settles
- * on the first data or the first drop.
+ * them, so a slow consumer stalls the sender's window instead of growing memory. After its own
+ * reconnect, or on a gap, it sends a resume ack and drops frames until the sender's rewind arrives.
+ * `ready` resolves on the first data and rejects when the socket cannot be recovered.
  */
 export function wsReceive(room: RoomClient, first: WebSocket, total: number) {
   const { poke, wait } = notifier(room.signal);
@@ -155,41 +169,76 @@ export function wsReceive(room: RoomClient, first: WebSocket, total: number) {
   let ws = first;
   let received = 0;
   let delivered = 0;
-  let dropped: number | null = null;
   let failure: Error | null = null;
+  let rewinding = false;
+  let stopped = false;
+  let recovering: Promise<void> | null = null;
   let markReady = () => {};
-  const ready = new Promise<void>((r) => {
-    markReady = r;
+  let failReady: (e: Error) => void = () => {};
+  const ready = new Promise<void>((resolve, reject) => {
+    markReady = resolve;
+    failReady = reject;
   });
-  const ack = () => {
-    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "ack", offset: delivered }));
+  ready.catch(() => undefined); // the same failure also surfaces through the stream
+  const ack = (resume = false) => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ t: "ack", offset: delivered, ...(resume ? { resume } : {}) }));
+  };
+  const fail = (err: Error) => {
+    failure ??= err;
+    failReady(err);
+    poke();
+  };
+  const recover = (code: number) => {
+    recovering ??= reopen(room, code)
+      .then((next) => {
+        ws = next;
+        attach(ws);
+        rewinding = true;
+        ack(true);
+      })
+      .catch(fail)
+      .finally(() => {
+        recovering = null;
+        poke();
+      });
   };
   const attach = (s: WebSocket) => {
     s.onmessage = (e) => {
       if (s !== ws || !(e.data instanceof ArrayBuffer) || e.data.byteLength < OFFSET_BYTES) return;
-      const buf = new Uint8Array(e.data);
       const offset = Number(new DataView(e.data).getBigUint64(0));
-      const data = buf.subarray(OFFSET_BYTES);
-      if (offset > received || offset + data.length > total) {
-        failure = transferError(ErrorCode.INTEGRITY, room.role, new Error(`ws frame at ${offset}`));
-      } else if (offset + data.length > received) {
+      const data = new Uint8Array(e.data).subarray(OFFSET_BYTES);
+      if (offset + data.length > total) {
+        fail(transferError(ErrorCode.INTEGRITY, room.role, new Error(`ws frame at ${offset}`)));
+        return;
+      }
+      if (offset > received) {
+        if (!rewinding) ack(true); // frames were lost: ask once for a rewind, drop until it comes
+        rewinding = true;
+        return;
+      }
+      rewinding = false;
+      if (offset + data.length > received) {
         queue.push(data.subarray(received - offset));
         received = offset + data.length;
+        markReady();
+        poke();
       } else {
-        ack(); // duplicate after a reconnect: re-ack so the sender can drop its buffer
+        ack(); // duplicate from a rewind: re-ack so the sender can drop its buffer
       }
-      markReady();
-      poke();
     };
     s.onclose = (e) => {
-      if (s !== ws) return;
-      dropped = e.code;
-      markReady();
+      if (s !== ws || stopped || received >= total) return;
+      recover(e.code);
       poke();
     };
   };
+  const stop = () => {
+    stopped = true;
+    ws.close(CLOSE_NORMAL);
+  };
   attach(ws);
-  room.signal.addEventListener("abort", () => ws.close(CLOSE_NORMAL), { once: true });
+  room.signal.addEventListener("abort", stop, { once: true });
   const stream = new ReadableStream<Uint8Array>(
     {
       async pull(ctl) {
@@ -206,21 +255,13 @@ export function wsReceive(room: RoomClient, first: WebSocket, total: number) {
             }
             return;
           }
-          if (dropped !== null) {
-            ws = await reopen(room, dropped);
-            dropped = null;
-            attach(ws);
-            ack();
-            continue;
-          }
-          await wait(RELAY_STALL_MS, "websocket receive");
+          if (recovering) await recovering;
+          else await wait(RELAY_STALL_MS, "websocket receive");
         }
       },
-      cancel() {
-        ws.close(CLOSE_NORMAL);
-      },
+      cancel: () => stop(),
     },
     { highWaterMark: 0 },
   );
-  return { stream, ready, close: () => ws.close(CLOSE_NORMAL) };
+  return { stream, ready, close: stop };
 }
