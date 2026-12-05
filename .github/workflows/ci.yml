@@ -18,6 +18,8 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
+      - run: sudo apt-get install -y minisign shellcheck
       - run: bun run test
+      - run: shellcheck install.sh
       - run: bun run typecheck
       - run: bun run lint
