@@ -51,6 +51,21 @@ describe("HTTP chunk relay", () => {
     expect((await call("GET", `/v1/rooms/${np}/chunks/0`, { token: r })).status).toBe(410);
   });
 
+  test("GET answered 202 frees chunks below the index (ROOM_BUFFER_CHUNKS=1 does not deadlock)", async () => {
+    const { call, pair, store } = makeApp({ roomBufferChunks: 1 });
+    const { np, s, r } = await pair();
+    const put = (i: number) =>
+      call("PUT", `/v1/rooms/${np}/chunks/${i}`, { token: s, body: bytes(50) });
+    expect((await put(0)).status).toBe(201);
+    expect((await put(1)).status).toBe(429);
+    const pending = await call("GET", `/v1/rooms/${np}/chunks/1`, { token: r });
+    expect(pending.status).toBe(202);
+    expect(pending.headers.get("retry-after")).toBe("1");
+    expect(store.relayBytesUsed).toBe(0);
+    expect((await put(1)).status).toBe(201);
+    expect((await call("GET", `/v1/rooms/${np}/chunks/1`, { token: r })).status).toBe(200);
+  });
+
   test("413 above 4 MiB, and above MAX_TRANSFER_BYTES in total", async () => {
     const { call, pair } = makeApp({ maxTransferBytes: 150 });
     const { np, s } = await pair();
