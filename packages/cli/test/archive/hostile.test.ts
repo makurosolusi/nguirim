@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ErrorCode } from "@nguirim/shared";
-import { extractTar } from "../../src/archive/extract.service.ts";
+import { extractTar, writeFully } from "../../src/archive/extract.service.ts";
 import { headerChecksum, writeOctal } from "../../src/archive/tar-format.constants.ts";
 import { createTarStream, planTar } from "../../src/archive/tar-writer.service.ts";
 import {
@@ -38,6 +38,10 @@ const cases: Record<string, Uint8Array> = {
   "trailing dot": rawTar([f("a/b.")]),
   "dot segment": rawTar([f("./x")]),
   "scratch dir name": rawTar([f(".nguirim-tmp-evil/x")]),
+  "scratch dir name cased": rawTar([f(".NGUIRIM-TMP-evil/x")]),
+  "EOF right after PAX header": rawTar([{ name: "pax", type: "x", size: 100 }], { end: false }),
+  "PAX record without equals": rawTar([{ name: "pax", type: "x", body: "10 nopath\n" }, f("ok")]),
+  "PAX non-digit length": rawTar([{ name: "pax", type: "x", body: "+9 path=\n" }, f("ok")]),
   symlink: rawTar([{ name: "l", type: "2", linkname: "/etc/passwd" }]),
   hardlink: rawTar([{ name: "l", type: "1", linkname: "target" }]),
   "char device": rawTar([{ name: "d", type: "3" }]),
@@ -84,6 +88,41 @@ async function expectRejected(tar: Uint8Array, maxBytes = 1 << 20): Promise<void
   expect(await ls(root)).toEqual(["dest"]);
   expect(await ls(dest)).toEqual([]);
 }
+
+describe("limits and robustness", () => {
+  test("maxEntries cap rejects with UNSAFE_ARCHIVE", async () => {
+    const { dest } = await sandbox();
+    const tar = rawTar([f("a"), f("b"), f("c")]);
+    await expect(
+      extractTar(streamOf(tar), dest, { maxBytes: 100, force: false, maxEntries: 2 }),
+    ).rejects.toMatchObject({ code: ErrorCode.UNSAFE_ARCHIVE });
+    expect(await ls(dest)).toEqual([]);
+  });
+
+  test("writeFully loops over short writes", async () => {
+    const written: number[] = [];
+    const fh = {
+      async write(buf: Uint8Array, off: number, len: number) {
+        const n = Math.min(3, len);
+        written.push(...buf.subarray(off, off + n));
+        return { bytesWritten: n };
+      },
+    };
+    const data = Uint8Array.from({ length: 10 }, (_, i) => i);
+    await writeFully(fh, data);
+    expect(written).toEqual([...data]);
+  });
+
+  test("stale scratch dirs are swept, fresh ones kept", async () => {
+    const { dest } = await sandbox();
+    await mkdir(join(dest, ".nguirim-tmp-old"));
+    await mkdir(join(dest, ".nguirim-tmp-new"));
+    const old = new Date(Date.now() - 2 * 3600_000);
+    await utimes(join(dest, ".nguirim-tmp-old"), old, old);
+    await extractTar(streamOf(rawTar([f("a")])), dest, { maxBytes: 100, force: false });
+    expect((await ls(dest)).sort()).toEqual([".nguirim-tmp-new", "a"]);
+  });
+});
 
 describe("hostile archives", () => {
   for (const [name, tar] of Object.entries(cases)) {

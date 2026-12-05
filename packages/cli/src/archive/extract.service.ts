@@ -7,6 +7,7 @@ import {
   mkdir,
   mkdtemp,
   open,
+  readdir,
   rename,
   rm,
   unlink,
@@ -38,6 +39,8 @@ export interface ExtractOptions {
   maxBytes: number;
   /** Overwrite existing targets instead of auto-renaming. */
   force: boolean;
+  /** Maximum number of entries (default 100000). */
+  maxEntries?: number;
 }
 
 /** True when the filesystem holding `dir` (or its nearest existing parent) has at least `bytes` free. */
@@ -67,7 +70,9 @@ function candidate(name: string, kind: "file" | "dir", n: number): string {
 }
 
 const errCode = (e: unknown): string | undefined => (e as NodeJS.ErrnoException).code;
-const TAKEN = new Set(["EEXIST", "ENOTEMPTY", "EPERM", "ENOTDIR", "EISDIR"]);
+const TAKEN = new Set(["EEXIST", "ENOTEMPTY"]);
+const DEFAULT_MAX_ENTRIES = 100_000;
+const STALE_TMP_MS = 60 * 60 * 1000;
 
 /** Moves a file to `dest` without ever overwriting: hard link (atomic, fails if taken), copy as fallback. */
 async function moveFileExclusive(src: string, dest: string): Promise<void> {
@@ -124,6 +129,40 @@ async function place(
   );
 }
 
+/** Writes the whole chunk, looping over short writes. */
+export async function writeFully(
+  fh: { write(buf: Uint8Array, off: number, len: number): Promise<{ bytesWritten: number }> },
+  chunk: Uint8Array,
+): Promise<void> {
+  for (let off = 0; off < chunk.length; ) {
+    const { bytesWritten } = await fh.write(chunk, off, chunk.length - off);
+    if (bytesWritten <= 0) throw new Error("write made no progress");
+    off += bytesWritten;
+  }
+}
+
+/** Removes `.nguirim-tmp-*` dirs older than an hour left behind by crashed runs; never throws. */
+async function sweepStaleTmp(destDir: string): Promise<void> {
+  try {
+    for (const name of await readdir(destDir)) {
+      if (!name.startsWith(TMP_PREFIX)) continue;
+      const p = join(destDir, name);
+      if (Date.now() - (await lstat(p)).mtimeMs > STALE_TMP_MS)
+        await rm(p, { recursive: true, force: true });
+    }
+  } catch (err) {
+    console.warn(`could not sweep stale temp dirs in ${destDir}: ${(err as Error).message}`);
+  }
+}
+
+async function removeTmp(tmp: string): Promise<void> {
+  try {
+    await rm(tmp, { recursive: true, force: true });
+  } catch (err) {
+    console.warn(`could not remove temp dir ${tmp}: ${(err as Error).message}`);
+  }
+}
+
 async function writeFile(
   path: string,
   mode: number,
@@ -132,7 +171,7 @@ async function writeFile(
   await mkdir(dirname(path), { recursive: true });
   const fh = await open(path, "wx", mode);
   try {
-    for await (const chunk of body) await fh.write(chunk);
+    for await (const chunk of body) await writeFully(fh, chunk);
   } finally {
     await fh.close();
   }
@@ -151,6 +190,9 @@ export async function extractTar(
   opts: ExtractOptions,
 ): Promise<ExtractResult> {
   await mkdir(destDir, { recursive: true });
+  await sweepStaleTmp(destDir);
+  const maxEntries = opts.maxEntries ?? DEFAULT_MAX_ENTRIES;
+  let entries = 0;
   const tmp = await mkdtemp(join(destDir, TMP_PREFIX));
   try {
     const tracker = new PathCollisionTracker();
@@ -158,6 +200,7 @@ export async function extractTar(
     let files = 0;
     let bytes = 0;
     for await (const e of readTar(src)) {
+      if (++entries > maxEntries) throw unsafe(`archive has more than ${maxEntries} entries`);
       const segs = validateEntryPath(e.path);
       tracker.add(segs, e.kind);
       const first = segs[0] as string;
@@ -181,6 +224,6 @@ export async function extractTar(
     if (err instanceof ArchiveError) throw err;
     throw new ArchiveError(ErrorCode.INTERNAL, `extraction into ${destDir} failed`, { cause: err });
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await removeTmp(tmp);
   }
 }

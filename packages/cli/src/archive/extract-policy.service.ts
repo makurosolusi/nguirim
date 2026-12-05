@@ -25,7 +25,8 @@ export function validateEntryPath(raw: string): string[] {
       throw unsafe(`reserved name in ${shown}`);
     if (Buffer.byteLength(s) > MAX_SEGMENT_BYTES) throw unsafe(`segment too long in ${shown}`);
   }
-  if ((segments[0] as string).startsWith(TMP_PREFIX)) throw unsafe("reserved top-level name");
+  if ((segments[0] as string).toLowerCase().startsWith(TMP_PREFIX))
+    throw unsafe("reserved top-level name");
   return segments;
 }
 

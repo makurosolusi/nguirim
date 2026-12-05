@@ -120,7 +120,8 @@ function parsePax(data: Uint8Array): string | undefined {
   let pos = 0;
   while (pos < data.length) {
     const sp = data.indexOf(0x20, pos);
-    const len = sp < 0 ? Number.NaN : Number(decodeUtf8(data.subarray(pos, sp)));
+    const lenText = sp < 0 ? "" : decodeUtf8(data.subarray(pos, sp));
+    const len = /^\d+$/.test(lenText) ? Number(lenText) : Number.NaN;
     if (
       !Number.isInteger(len) ||
       len <= sp - pos + 1 ||
@@ -131,7 +132,8 @@ function parsePax(data: Uint8Array): string | undefined {
     }
     const rec = decodeUtf8(data.subarray(sp + 1, pos + len - 1));
     const eq = rec.indexOf("=");
-    const key = eq < 0 ? rec : rec.slice(0, eq);
+    if (eq < 0) throw unsafe("malformed PAX record");
+    const key = rec.slice(0, eq);
     if (key === "path") path = rec.slice(eq + 1);
     else if (!IGNORED_PAX_KEYS.has(key)) throw unsafe(`unsupported PAX key ${JSON.stringify(key)}`);
     pos += len;
@@ -176,7 +178,8 @@ export async function* readTar(src: ReadableStream<Uint8Array>): AsyncGenerator<
       if (type === "x") {
         if (size > MAX_PAX_BYTES || paxPath !== undefined)
           throw unsafe("oversized or repeated PAX header");
-        const data = (await br.readExact(size + padTo(size))) as Uint8Array;
+        const data = await br.readExact(size + padTo(size));
+        if (!data) throw truncated();
         paxPath = parsePax(data.subarray(0, size));
         continue;
       }

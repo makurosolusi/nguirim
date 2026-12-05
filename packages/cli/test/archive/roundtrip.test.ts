@@ -117,7 +117,18 @@ describe("tar round trip", () => {
     const { root } = await sandbox();
     await writeFile(join(root, "nul.txt"), "x");
     await expect(planTar([join(root, "nul.txt")])).rejects.toMatchObject({
-      code: ErrorCode.UNSAFE_ARCHIVE,
+      code: ErrorCode.BAD_REQUEST,
+      message: expect.stringContaining("not portable"),
+    });
+  });
+
+  test("planTar rejects duplicate basenames as BAD_REQUEST", async () => {
+    const { root } = await sandbox();
+    await mkdir(join(root, "x"));
+    await writeFile(join(root, "a"), "1");
+    await writeFile(join(root, "x/a"), "2");
+    await expect(planTar([join(root, "a"), join(root, "x/a")])).rejects.toMatchObject({
+      code: ErrorCode.BAD_REQUEST,
     });
   });
 

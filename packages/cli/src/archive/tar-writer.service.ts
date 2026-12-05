@@ -1,4 +1,4 @@
-import { type FileHandle, lstat, open, readdir } from "node:fs/promises";
+import { constants, type FileHandle, lstat, open, readdir } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { ErrorCode } from "@nguirim/shared";
 import { ArchiveError } from "./archive.error.ts";
@@ -94,7 +94,25 @@ export async function planTar(paths: string[]): Promise<TarPlan> {
       const what = st.isSymbolicLink() ? "a symlink" : "not a regular file or directory";
       throw new ArchiveError(ErrorCode.BAD_REQUEST, `cannot send ${abs}: it is ${what}`);
     }
-    tracker.add(validateEntryPath(archivePath), kind);
+    let segments: string[];
+    try {
+      segments = validateEntryPath(archivePath);
+    } catch (cause) {
+      throw new ArchiveError(
+        ErrorCode.BAD_REQUEST,
+        `Can't send '${abs}': name not portable — rename it`,
+        { cause },
+      );
+    }
+    try {
+      tracker.add(segments, kind);
+    } catch (cause) {
+      throw new ArchiveError(
+        ErrorCode.BAD_REQUEST,
+        `Can't send '${abs}': another item has the same name`,
+        { cause },
+      );
+    }
     const mode = kind === "dir" ? MODE_DIR : st.mode & 0o111 ? MODE_EXEC : MODE_FILE;
     entries.push({
       archivePath,
@@ -121,7 +139,7 @@ function assertUnchanged(e: PlanEntry, st: { size: number; mtimeMs: number }): v
 }
 
 async function* fileBody(e: PlanEntry): AsyncGenerator<Uint8Array> {
-  const fh: FileHandle = await open(e.abs, "r");
+  const fh: FileHandle = await open(e.abs, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     assertUnchanged(e, await fh.stat());
     let remaining = e.size;
