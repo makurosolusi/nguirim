@@ -11,7 +11,15 @@
     "format": "biome check --write .",
     "build:web": "bun run --cwd packages/web build",
     "build:binary": "bun scripts/build-binary.ts",
-    "build:binary:all": "bun scripts/build-binary.ts --all"
+    "build:binary:all": "bun scripts/build-binary.ts --all",
+    "build:binary:darwin-arm64": "bun scripts/build-binary.ts --target darwin-arm64 --package",
+    "build:binary:darwin-x64": "bun scripts/build-binary.ts --target darwin-x64 --package",
+    "build:binary:linux-x64": "bun scripts/build-binary.ts --target linux-x64 --package",
+    "build:binary:linux-arm64": "bun scripts/build-binary.ts --target linux-arm64 --package",
+    "build:binary:android-arm64": "bun scripts/build-binary.ts --target android-arm64 --package",
+    "build:binary:android-x64": "bun scripts/build-binary.ts --target android-x64 --package",
+    "build:binary:windows-x64": "bun scripts/build-binary.ts --target windows-x64 --package",
+    "build:binary:windows-arm64": "bun scripts/build-binary.ts --target windows-arm64 --package"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

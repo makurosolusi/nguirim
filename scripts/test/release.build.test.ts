@@ -7,8 +7,11 @@ import {
   assetName,
   CLI_TARGETS,
   currentTarget,
+  parseTargets,
   publishedNames,
   SERVER_TARGETS,
+  serverTargetFor,
+  targetFiles,
 } from "../release.targets.ts";
 import { buildCurrent, cleanup, tempDir } from "./release.harness.ts";
 
@@ -40,6 +43,52 @@ describe("target mapping", () => {
       "nguirim-windows-x64.exe.gz",
       "nguirim-windows-x64.exe",
     ]);
+  });
+});
+
+describe("--target selection", () => {
+  const id = (ts: { os: string; arch: string }[]) => ts.map((t) => `${t.os}-${t.arch}`);
+
+  test("parses repeated and comma-separated values, deduplicated", () => {
+    expect(id(parseTargets(["linux-x64"]))).toEqual(["linux-x64"]);
+    expect(id(parseTargets(["linux-x64,darwin-arm64", "linux-x64"]))).toEqual([
+      "linux-x64",
+      "darwin-arm64",
+    ]);
+  });
+
+  test("unknown target throws and lists valid ones", () => {
+    expect(() => parseTargets(["freebsd-x64"])).toThrow(/unknown target "freebsd-x64".*linux-x64/);
+  });
+
+  test("server target exists only where SERVER_TARGETS has one", () => {
+    const has = (name: string) => serverTargetFor(parseTargets([name])[0] as never) !== undefined;
+    expect(has("linux-arm64")).toBe(true);
+    expect(has("darwin-arm64")).toBe(true);
+    expect(has("darwin-x64")).toBe(false);
+    expect(has("windows-x64")).toBe(false);
+  });
+
+  test("--raw publishes only the uncompressed binary", () => {
+    expect(publishedNames("nguirim-linux-x64", true)).toEqual(["nguirim-linux-x64"]);
+    expect(publishedNames("nguirim-windows-x64.exe", true)).toEqual(["nguirim-windows-x64.exe"]);
+    expect(publishedNames("nguirim-linux-x64")).toEqual([
+      "nguirim-linux-x64.gz",
+      "nguirim-linux-x64.xz",
+    ]);
+  });
+
+  test("per-target clean covers only that target's files", () => {
+    const [linux, win] = parseTargets(["linux-x64", "windows-x64"]) as [never, never];
+    expect(targetFiles(linux)).toEqual([
+      "nguirim-linux-x64",
+      "nguirim-linux-x64.gz",
+      "nguirim-linux-x64.xz",
+      "nguirim-server-linux-x64",
+      "nguirim-server-linux-x64.gz",
+      "nguirim-server-linux-x64.xz",
+    ]);
+    expect(targetFiles(win).every((f) => f.startsWith("nguirim-windows-x64.exe"))).toBe(true);
   });
 });
 

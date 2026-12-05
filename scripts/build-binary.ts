@@ -1,8 +1,19 @@
 // Builds the release binaries. `bun scripts/build-binary.ts [--all] [--package] [--out dir]`
 //   (default)   current platform CLI + server into dist/
 //   --package   also gzip/xz every binary and write SHA256SUMS (signing is separate: sign-release.ts)
-//   --all       all CLI targets + server targets, implies --package
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+//   --all       all CLI targets + server targets, implies --package (fresh dist)
+//   --raw       with any of the above: keep plain executables in dist (no .gz/.xz), still write SHA256SUMS
+//   --target    <os>-<arch>, repeatable or comma-separated: that CLI + the same-target server;
+//               only those targets' files in dist are replaced
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { writeSums } from "./release.checksums.ts";
@@ -11,9 +22,12 @@ import {
   CLI_TARGETS,
   currentTarget,
   type Kind,
+  parseTargets,
   publishedNames,
   SERVER_TARGETS,
+  serverTargetFor,
   type Target,
+  targetFiles,
 } from "./release.targets.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -23,7 +37,9 @@ const WEB_ASSET_DIR = "web";
 const { values: opts } = parseArgs({
   options: {
     all: { type: "boolean", default: false },
+    target: { type: "string", multiple: true },
     package: { type: "boolean", default: false },
+    raw: { type: "boolean", default: false },
     out: { type: "string" },
     "cli-entry": { type: "string" },
     "server-entry": { type: "string" },
@@ -98,18 +114,27 @@ async function pack(raw: string) {
 
 async function main() {
   const all = opts.all;
-  const pkg = all || opts.package;
-  const cliTargets = all ? CLI_TARGETS : [currentTarget()];
-  const serverTargets = all ? SERVER_TARGETS : SERVER_TARGETS.filter((t) => t === currentTarget());
+  const pkg = all || opts.package || opts.raw;
+  const picked = parseTargets(opts.target ?? []);
+  const cliTargets = all ? CLI_TARGETS : picked.length > 0 ? picked : [currentTarget()];
+  const serverTargets = all
+    ? SERVER_TARGETS
+    : cliTargets.flatMap((t) => (t && serverTargetFor(t)) || []);
+  const perTarget = !all && picked.length > 0;
   if (cliTargets.some((t) => !t))
     throw new Error(`unsupported platform ${process.platform}-${process.arch}`);
   if (!existsSync(cliEntry)) throw new Error(`CLI entry not found: ${cliEntry}`);
 
   // Never wipe an arbitrary directory: only a missing/empty one or the default dist.
-  if (existsSync(out) && out !== DEFAULT_OUT && readdirSync(out).length > 0) {
+  if (!perTarget && existsSync(out) && out !== DEFAULT_OUT && readdirSync(out).length > 0) {
     throw new Error(`refusing to clear non-empty --out ${out}; use an empty or new directory`);
   }
-  rmSync(out, { recursive: true, force: true });
+  if (perTarget) {
+    // Keep other targets' files: replace only the ones being built.
+    for (const t of picked) for (const f of targetFiles(t)) rmSync(join(out, f), { force: true });
+  } else {
+    rmSync(out, { recursive: true, force: true });
+  }
   mkdirSync(out, { recursive: true });
   const version = JSON.parse(readFileSync(join(ROOT, "packages/cli/package.json"), "utf8")).version;
   console.log(
@@ -131,16 +156,20 @@ async function main() {
     }
     rmSync(stage, { recursive: true, force: true });
   } else {
-    console.log("server: no server target for this platform, skipped");
+    console.log("server: no server target for the selected target(s), skipped");
   }
 
   if (!pkg) return;
   const rows: string[] = [];
-  for (const raw of raws) rows.push(await pack(raw));
+  for (const raw of raws) {
+    if (opts.raw) chmodSync(join(out, raw), 0o755);
+    else rows.push(await pack(raw));
+  }
   await writeSums(out);
-  console.log(`\n${"file".padEnd(34)}    raw MB     gz MB     xz MB\n${rows.join("\n")}`);
+  if (rows.length > 0)
+    console.log(`\n${"file".padEnd(34)}    raw MB     gz MB     xz MB\n${rows.join("\n")}`);
   console.log(
-    `\nwrote ${out}/SHA256SUMS (${raws.flatMap(publishedNames).length} files); sign it with sign-release.ts`,
+    `\nwrote ${out}/SHA256SUMS (${raws.flatMap((r) => publishedNames(r, opts.raw)).length} files); sign it with sign-release.ts`,
   );
 }
 

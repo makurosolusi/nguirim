@@ -144,7 +144,10 @@ bun install
 bun run test
 bun run build:binary          # binaries for this machine into dist/
 bun run build:binary:all      # all platforms, packaged (.gz/.xz) with dist/SHA256SUMS; needs xz
+bun run build:binary:<os>-<arch>   # one target, packaged; leaves other targets in dist/ alone
 ```
+
+Per-target scripts: `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `android-arm64`, `android-x64`, `windows-x64`, `windows-arm64`. A target also builds the server when one exists for it (linux, darwin-arm64). Needs xz. Add `--raw` to any build script (`bun run build:binary:linux-x64 --raw`) to keep plain executables in `dist/` instead of `.gz`/`.xz`; `SHA256SUMS` is still written.
 
 Run without building: `bun packages/cli/src/main.ts send file` and `bun packages/server/src/main.ts`.
 

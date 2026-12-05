@@ -34,8 +34,9 @@ export function assetName(kind: Kind, t: Target): string {
   return `${base}-${t.os}-${t.arch}${t.os === "windows" ? ".exe" : ""}`;
 }
 
-/** Files published for one raw binary: gz + xz for unix targets, gz + the raw .exe for Windows. */
-export function publishedNames(raw: string): string[] {
+/** Files published for one raw binary: gz + xz for unix targets, gz + the raw .exe for Windows; `rawOnly` publishes just the raw binary. */
+export function publishedNames(raw: string, rawOnly = false): string[] {
+  if (rawOnly) return [raw];
   return raw.endsWith(".exe") ? [`${raw}.gz`, raw] : [`${raw}.gz`, `${raw}.xz`];
 }
 
@@ -45,4 +46,34 @@ export function currentTarget(): Target | undefined {
     process.platform
   ];
   return CLI_TARGETS.find((t) => t.os === os && t.arch === process.arch);
+}
+
+/** Resolves `--target` values (repeatable, comma-separated `<os>-<arch>`) to CLI targets; unknown names throw. */
+export function parseTargets(values: string[]): Target[] {
+  const valid = CLI_TARGETS.map((t) => `${t.os}-${t.arch}`);
+  return [
+    ...new Set(
+      values.flatMap((v) =>
+        v
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      ),
+    ),
+  ].map((name) => {
+    const i = valid.indexOf(name);
+    if (i < 0) throw new Error(`unknown target "${name}"; valid: ${valid.join(", ")}`);
+    return CLI_TARGETS[i] as Target;
+  });
+}
+
+/** The server target for the same os/arch as `t`, if one is built. */
+export function serverTargetFor(t: Target): Target | undefined {
+  return SERVER_TARGETS.find((s) => s.os === t.os && s.arch === t.arch);
+}
+
+/** Every file a build of `t` may leave in dist (raw, .gz, .xz) for the CLI and the server, if any. */
+export function targetFiles(t: Target): string[] {
+  const raws = [assetName("cli", t), ...(serverTargetFor(t) ? [assetName("server", t)] : [])];
+  return raws.flatMap((r) => [r, `${r}.gz`, `${r}.xz`]);
 }
