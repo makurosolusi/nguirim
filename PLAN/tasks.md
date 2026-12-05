@@ -5,13 +5,13 @@ Status: todo · doing · review · done · blocked
 
 | ID | Task | Owner role | Branch | Depends on | Status |
 |---|---|---|---|---|---|
-| P0 | `git init`, `.gitignore` (.env*, dist/, node_modules, *.key), initial commit of RND/ + PLAN/ | manager | main | — | todo |
+| P0 | `git init`, `.gitignore` (.env*, dist/, node_modules, *.key), initial commit of RND/ + PLAN/ | manager | main | — | done |
 | S1 | (cut — docs settled Bun.Archive) | — | — | — | done |
-| S2 | Spike: request-body streaming, long-poll, WS through `cloudflared` quick tunnel | coder | spike/tunnel | — | todo |
-| S3 | Spike: binary sizes + cold start, all targets, `--minify`/`--bytecode`, `--asset` embed | coder | spike/binary | — | todo |
-| S4 | Spike: noble ristretto255 vs CPace draft-21 B.3 vectors (gate for T1) | coder (opus) | spike/cpace | — | todo |
-| S5 | Spike: Android binary in termux-docker | coder | spike/android | — | todo |
-| T0 | Foundation: workspaces, tsconfig, biome, CI, `packages/shared` | coder | feature/foundation | P0 | todo |
+| S2 | Spike: request-body streaming, long-poll, WS through `cloudflared` quick tunnel | coder | spike/tunnel | — | doing |
+| S3 | Spike: binary sizes + cold start, all targets, `--minify`/`--bytecode`, `--asset` embed | coder | spike/binary | — | doing |
+| S4 | Spike: noble ristretto255 vs CPace draft-21 B.3 vectors (gate for T1) | coder (opus) | spike/cpace | — | doing |
+| S5 | Spike: Android binary in termux-docker | coder | spike/android | — | doing |
+| T0 | Foundation: workspaces, tsconfig, biome, CI, `packages/shared` | coder | feature/foundation | P0 | doing |
 | T1 | Crypto: CPace, session keys, STREAM AEAD | coder (opus) | feature/crypto | T0, S4 | todo |
 | T2 | Server: rooms, mailbox, relay HTTP/WS, rate limit, web route | coder | feature/server | T0 | todo |
 | T4 | Archive: tar writer/reader, extract policy, hostile fixtures | coder | feature/archive | T0 | todo |
