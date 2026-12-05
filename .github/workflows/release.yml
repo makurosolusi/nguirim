@@ -1,0 +1,35 @@
+# Builds every release binary on a tag and uploads them to a DRAFT release.
+#
+# Signing is offline and manual; the minisign key is never stored in CI:
+#   1. gh release download <tag> --pattern SHA256SUMS
+#   2. minisign -S -s ~/.minisign/nguirim.key -t "nguirim <version>" -m SHA256SUMS -x SHA256SUMS.minisig
+#      (or: put SHA256SUMS in a dir and run `bun scripts/sign-release.ts <dir>`)
+#   3. gh release upload <tag> SHA256SUMS.minisig, then publish the draft.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Tag matches the CLI version
+        run: |
+          version="$(bun -e 'console.log(require("./packages/cli/package.json").version)')"
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != cli version v$version"; exit 1; }
+      - run: bun run test
+      - run: bun run build:binary:all
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* install.sh --draft --generate-notes --title "$GITHUB_REF_NAME"
