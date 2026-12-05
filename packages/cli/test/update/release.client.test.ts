@@ -41,6 +41,17 @@ describe("versions", () => {
     expect(compareVersions([0, 1, 0], "0.2.0")).toBeLessThan(0);
     expect(compareVersions([1, 0, 0], "0.99.99")).toBeGreaterThan(0);
   });
+
+  test("a pre-release is lower than its release", () => {
+    expect(compareVersions([0, 2, 0], "0.2.0-rc.1")).toBeGreaterThan(0);
+    expect(compareVersions("0.2.0-rc.1", [0, 2, 0])).toBeLessThan(0);
+    expect(compareVersions([0, 2, 0], "0.1.9-rc.1")).toBeGreaterThan(0);
+  });
+
+  test("an unparseable version is refused, not treated as old", () => {
+    expect(() => compareVersions([0, 2, 0], "abc")).toThrow(/unreadable version/);
+    expect(() => compareVersions([0, 2, 0], "1.2")).toThrow(/unreadable version/);
+  });
 });
 
 describe("findSum", () => {
@@ -49,5 +60,10 @@ describe("findSum", () => {
     const sums = `${h}  nguirim-linux-x64.gz\n${"b".repeat(64)}  nguirim-linux-x64.gz.xz\n`;
     expect(findSum(sums, "nguirim-linux-x64.gz")).toBe(h);
     expect(findSum(sums, "nguirim-linux")).toBeUndefined();
+  });
+
+  test("rejects duplicate entries", () => {
+    const sums = `${h}  a.gz\n${"b".repeat(64)}  a.gz\n`;
+    expect(() => findSum(sums, "a.gz")).toThrow(/more than once/);
   });
 });

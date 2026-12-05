@@ -1,7 +1,9 @@
 import { createReadStream, createWriteStream } from "node:fs";
 import { rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import type { ReadableStream as WebReadable } from "node:stream/web";
 import { createGunzip } from "node:zlib";
 import { ErrorCode } from "@nguirim/shared";
 import pub from "../../../../keys/nguirim.pub" with { type: "text" };
@@ -34,19 +36,36 @@ export interface UpdateDeps {
   signal?: AbortSignal;
 }
 
+const FS_ERRORS = new Set(["ENOENT", "EACCES", "EPERM", "EROFS", "ENOSPC", "ENOTDIR", "EMFILE"]);
 const RUNNING_VIA_BUN = /^bun(-profile)?(\.exe)?$/i;
 
 /** Streams `res` to `path` while hashing it; returns the SHA-256 hex of the bytes written. */
 async function saveHashed(res: Response, path: string): Promise<string> {
   const hasher = new Bun.CryptoHasher("sha256");
-  const out = createWriteStream(path);
-  const done = new Promise<void>((ok, bad) => out.once("finish", ok).once("error", bad));
-  for await (const chunk of res.body ?? []) {
-    hasher.update(chunk);
-    if (!out.write(chunk)) await new Promise((r) => out.once("drain", r));
+  const hashing = new Transform({
+    transform(chunk, _enc, done) {
+      hasher.update(chunk);
+      done(null, chunk);
+    },
+  });
+  try {
+    // pipeline destroys every stream on error, so a write failure rejects instead of hanging.
+    await pipeline(Readable.fromWeb(res.body as WebReadable), hashing, createWriteStream(path));
+  } catch (cause) {
+    if (!FS_ERRORS.has((cause as { code?: string }).code ?? ""))
+      throw new CliError(
+        "NETWORK",
+        "The download was interrupted; check your connection and retry.",
+        {
+          cause,
+        },
+      );
+    throw new CliError(
+      ErrorCode.BAD_REQUEST,
+      `Cannot save the download in ${dirname(path)}; reinstall with install.sh or run with permission to write there.`,
+      { cause },
+    );
   }
-  out.end();
-  await done;
   return hasher.digest("hex");
 }
 

@@ -44,25 +44,44 @@ export function parseVersion(trusted: string): number[] {
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
-/** Compares X.Y.Z strings or number triples: negative, 0, positive. Pre-release suffixes are ignored. */
-export function compareVersions(a: string | number[], b: string | number[]): number {
-  const n = (v: string | number[]) =>
-    typeof v === "string" ? (v.split("-")[0]?.split(".").map(Number) ?? []) : v;
-  const [x, y] = [n(a), n(b)];
-  for (let i = 0; i < 3; i++) {
-    const d = (x?.[i] ?? 0) - (y?.[i] ?? 0);
-    if (d !== 0) return d;
-  }
-  return 0;
+/** Splits `X.Y.Z[-pre]` into numbers and the pre-release tag; throws on anything else. */
+function splitVersion(v: string | number[]): { nums: number[]; pre: string } {
+  if (Array.isArray(v)) return { nums: v, pre: "" };
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(v.trim());
+  if (!m)
+    throw new CliError(
+      ErrorCode.BAD_REQUEST,
+      `This nguirim reports an unreadable version ("${v}"); reinstall with install.sh.`,
+    );
+  return { nums: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ?? "" };
 }
 
-/** SHA-256 hex for `name` in `sha256sum` formatted text, or undefined. */
+/** Compares versions: negative, 0, positive. A pre-release is lower than its release. */
+export function compareVersions(a: string | number[], b: string | number[]): number {
+  const [x, y] = [splitVersion(a), splitVersion(b)];
+  for (let i = 0; i < 3; i++) {
+    const d = (x.nums[i] ?? 0) - (y.nums[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  if (x.pre === y.pre) return 0;
+  if (x.pre === "") return 1;
+  if (y.pre === "") return -1;
+  return x.pre < y.pre ? -1 : 1;
+}
+
+/** SHA-256 hex for `name` in `sha256sum` formatted text; undefined if absent, throws if listed twice. */
 export function findSum(sums: string, name: string): string | undefined {
+  const found: string[] = [];
   for (const line of sums.split("\n")) {
     const m = /^([0-9a-f]{64}) [ *](.+)$/.exec(line.trimEnd());
-    if (m && m[2] === name) return m[1];
+    if (m && m[2] === name) found.push(m[1] as string);
   }
-  return undefined;
+  if (found.length > 1)
+    throw new CliError(
+      ErrorCode.BAD_REQUEST,
+      `SHA256SUMS lists ${name} more than once; refusing to update.`,
+    );
+  return found[0];
 }
 
 export type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<Response>;

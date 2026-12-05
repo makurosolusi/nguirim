@@ -116,6 +116,24 @@ describe("runUpdate", () => {
     await expect(runUpdate(e)).rejects.toMatchObject({ code: "NETWORK" });
   });
 
+  test("an unwritable install dir gives a clean error", async () => {
+    await publish("0.2.0");
+    const gone = join(installDir, "missing", "nguirim");
+    await expect(runUpdate(deps({ execPath: gone }))).rejects.toThrow(/Cannot save the download/);
+  });
+
+  test("an unreadable current version is refused", async () => {
+    await publish("0.2.0");
+    await expect(runUpdate(deps({ currentVersion: "dev" }))).rejects.toThrow(/unreadable version/);
+    expect(readFileSync(exe, "utf8")).toBe("OLD");
+  });
+
+  test("sums and signature from different releases suggest a retry", async () => {
+    await publish("0.2.0");
+    files.set("SHA256SUMS", `${"c".repeat(64)}  ${ASSET}\n`);
+    await expect(runUpdate(deps())).rejects.toThrow(/retry in a minute/);
+  });
+
   test("refuses when running via bun", async () => {
     await publish("0.2.0");
     await expect(runUpdate(deps({ execPath: "/usr/local/bin/bun" }))).rejects.toThrow(

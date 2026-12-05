@@ -14,7 +14,7 @@ const PREHASHED = "ED";
 function fail(why: string): never {
   throw new CliError(
     ErrorCode.BAD_REQUEST,
-    `Release signature check failed (${why}). Do not run this download; reinstall from the official release page.`,
+    `Release signature check failed (${why}); retry in a minute in case a release was just published, otherwise reinstall from the official release page.`,
   );
 }
 
@@ -30,6 +30,8 @@ function b64(line: string | undefined, min: number, what: string): Uint8Array {
  */
 export function verifyMinisign(pubText: string, sigText: string, message: Uint8Array): string {
   const pub = b64(pubText.split("\n")[1], ALG_LEN + KEY_ID_LEN + PK_LEN, "public key");
+  if (String.fromCharCode(pub[0] as number, pub[1] as number) !== LEGACY)
+    return fail("unsupported public key type");
   const lines = sigText.split("\n");
   const sigBlob = b64(lines[1], ALG_LEN + KEY_ID_LEN + SIG_LEN, "signature");
   const trustedLine = lines[2] ?? "";
