@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { RECORD_SIZE as R } from "@nguirim/shared";
+import { MAX_TRANSFER_BYTES, RECORD_SIZE as R } from "@nguirim/shared";
 import { IntegrityError } from "../../src/crypto/integrity.error.ts";
 import {
   createOpenStream,
@@ -153,6 +153,13 @@ describe("STREAM tampering", () => {
     const w = (await seal(new Uint8Array(0))).subarray(0, 52);
     await expectIntegrity(open(w, 0), /ended early at record 0/);
   });
+});
+
+test("open rejects expectedPlain outside 0..MAX_TRANSFER_BYTES", () => {
+  for (const bad of [-1n, BigInt(MAX_TRANSFER_BYTES) + 1n, 2n ** 64n]) {
+    expect(() => createOpenStream(isk, bad)).toThrow(IntegrityError);
+  }
+  expect(() => createOpenStream(isk, BigInt(MAX_TRANSFER_BYTES))).not.toThrow();
 });
 
 describe("seal input length", () => {

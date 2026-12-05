@@ -5,6 +5,7 @@ import {
   AEAD_TAG_SIZE,
   HEADER_MAGIC,
   HEADER_SIZE,
+  MAX_TRANSFER_BYTES,
   PROTOCOL_VERSION,
   RECORD_SIZE,
 } from "@nguirim/shared";
@@ -132,7 +133,13 @@ export function createOpenStream(
   isk: Uint8Array,
   expectedPlain: bigint,
 ): TransformStream<Uint8Array, Uint8Array> {
-  const total = toSafeLength(expectedPlain, "open expectedPlain");
+  // expectedPlain comes from the peer's offer, so out-of-range values are an integrity failure.
+  if (expectedPlain < 0n || expectedPlain > BigInt(MAX_TRANSFER_BYTES)) {
+    throw new IntegrityError(
+      `open: expectedPlain ${expectedPlain} outside 0..${MAX_TRANSFER_BYTES}`,
+    );
+  }
+  const total = Number(expectedPlain);
   const n = recordCount(total);
   const buf = new Uint8Array(RECORD_SIZE + AEAD_TAG_SIZE);
   let fill = 0;

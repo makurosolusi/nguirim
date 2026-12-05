@@ -89,7 +89,10 @@ export function counterNonce(counter: number): Uint8Array {
 
 const mboxKey = (k: SessionKeys, dir: Direction) => (dir === "s2r" ? k.mboxS2r : k.mboxR2s);
 
-/** AES-256-GCM seal of a JSON control message; returns ciphertext || tag. */
+/**
+ * AES-256-GCM seal of a JSON control message; returns ciphertext || tag.
+ * `seq` MUST come from this direction's `SeqTracker.next()`: reusing a seq reuses the GCM nonce.
+ */
 export async function sealControl(
   k: SessionKeys,
   dir: Direction,
@@ -108,8 +111,11 @@ export async function openControl(
   seq: number,
   ct: Uint8Array,
 ): Promise<ControlMessage> {
-  if (ct.length < TAG_BYTES) {
-    throw new IntegrityError(`control ${dir} seq ${seq}: ciphertext shorter than tag`);
+  if (!Number.isSafeInteger(seq) || seq < 0) {
+    throw new IntegrityError(`control ${dir}: invalid seq ${String(seq)}`);
+  }
+  if (!(ct instanceof Uint8Array) || ct.length < TAG_BYTES) {
+    throw new IntegrityError(`control ${dir} seq ${seq}: ciphertext missing or shorter than tag`);
   }
   const d = createDecipheriv("aes-256-gcm", mboxKey(k, dir), counterNonce(seq));
   d.setAAD(MBOX_AAD);

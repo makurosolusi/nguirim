@@ -89,6 +89,17 @@ describe("sealed control messages", () => {
     await expect(openControl(k, "r2s", 4, ct.subarray(0, 10))).rejects.toThrow(/shorter than tag/);
   });
 
+  test("malformed seq or ct from the server is IntegrityError", async () => {
+    const k = await deriveSessionKeys(isk, sid);
+    const ct = await sealControl(k, "s2r", 0, { t: "accept" });
+    for (const seq of [-1, 1.5, Number.NaN, 2 ** 53, Number.POSITIVE_INFINITY]) {
+      await expect(openControl(k, "s2r", seq, ct)).rejects.toBeInstanceOf(IntegrityError);
+    }
+    const notBytes = "AAAA" as unknown as Uint8Array; // test-only: untyped JSON input
+    await expect(openControl(k, "s2r", 0, notBytes)).rejects.toBeInstanceOf(IntegrityError);
+    expect(() => new SeqTracker("s2r").accept(Number.NaN)).toThrow(IntegrityError);
+  });
+
   test("SeqTracker numbers outgoing and rejects replay and skip", () => {
     const out = new SeqTracker("s2r");
     expect([out.next(), out.next(), out.next()]).toEqual([0, 1, 2]);

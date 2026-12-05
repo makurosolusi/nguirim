@@ -134,4 +134,13 @@ describe("nguirim usage (random scalars)", () => {
     const iskR = r.finish(s.y, AD_SENDER, "responder");
     expect(hex(s.finish(r.y, AD_RECEIVER, "initiator"))).not.toBe(hex(iskR));
   });
+
+  test("unexpected peer AD or role aborts", () => {
+    const s = start("apple-river", AD_SENDER);
+    const r = start("apple-river", AD_RECEIVER);
+    expect(() => s.finish(r.y, AD_SENDER, "initiator")).toThrow(CPaceError); // reflected AD
+    expect(() => s.finish(r.y, enc("other"), "initiator")).toThrow(CPaceError);
+    expect(() => s.finish(r.y, AD_RECEIVER, "responder")).toThrow(CPaceError); // wrong role
+    expect(() => r.finish(s.y, AD_RECEIVER, "responder")).toThrow(CPaceError);
+  });
 });

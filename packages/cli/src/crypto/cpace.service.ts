@@ -116,11 +116,16 @@ export function transcriptOc(
 export const deriveIsk = (sid: Uint8Array, K: Uint8Array, transcript: Uint8Array): Uint8Array =>
   sha512(concat(lvCat(DSI_ISK, sid, K), transcript));
 
+const sameBytes = (a: Uint8Array, b: Uint8Array) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
+
 const isIdentity = (enc: Uint8Array) => enc.every((x) => x === 0); // G.I encodes as 32 zero bytes
 
 /**
  * Start one CPace party: `y` is the 32-byte message to send; `finish` checks the peer's point and
- * returns the 64-byte ISK. `scalar` is for test vectors only; production callers omit it.
+ * returns the 64-byte ISK. With a nguirim AD, the peer must use the other one and the role
+ * must match (sender = initiator, receiver = responder).
+ * `scalar` is for test vectors only; production callers omit it.
  */
 export function cpaceStart(
   p: { prs: Uint8Array; ci: Uint8Array; sid: Uint8Array; ad: Uint8Array },
@@ -130,6 +135,14 @@ export function cpaceStart(
   return {
     y,
     finish(peerY: Uint8Array, peerAd: Uint8Array, role: Role): Uint8Array {
+      const want = sameBytes(p.ad, AD_SENDER)
+        ? { peerAd: AD_RECEIVER, role: "initiator" }
+        : sameBytes(p.ad, AD_RECEIVER)
+          ? { peerAd: AD_SENDER, role: "responder" }
+          : null;
+      if (want && (role !== want.role || !sameBytes(peerAd, want.peerAd))) {
+        throw new CPaceError(`peer AD or role does not match nguirim ADs (role ${role})`);
+      }
       const K = scalarMultVfy(scalar, peerY);
       if (isIdentity(K)) throw new CPaceError(`peer point is invalid or identity (role ${role})`);
       const t =
