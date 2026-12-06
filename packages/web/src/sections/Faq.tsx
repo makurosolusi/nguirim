@@ -1,0 +1,81 @@
+import { Plus } from "lucide-react";
+import type { ReactNode } from "react";
+import { DEFAULT_RELAY, REPO_URL } from "../site.ts";
+import { Code, Section } from "../ui.tsx";
+
+const faqs: { q: string; a: ReactNode }[] = [
+  {
+    q: "Do I need an account or a config file?",
+    a: "No. Install, run, done. A config file is optional and only stores which relay to use.",
+  },
+  {
+    q: "What if someone guesses my code?",
+    a: "They get exactly one try. A wrong guess cancels the transfer, deletes the room and tells the sender “Someone tried a wrong code”. Share codes over a channel you trust: whoever uses the code first receives the file.",
+  },
+  {
+    q: "Does it work without internet?",
+    a: (
+      <>
+        Both devices meet on a relay, then send directly over the LAN when they can. For fully
+        offline use, run your own relay on the network and point the CLI at it with{" "}
+        <Code>nguirim config -s</Code>.
+      </>
+    ),
+  },
+  {
+    q: "Why did my transfer go via relay instead of LAN?",
+    a: "Usually the OS firewall prompt was declined, or the Wi-Fi isolates devices (guest networks often do). Allow nguirim in the firewall and make sure both devices share a network.",
+  },
+  {
+    q: "How big can a transfer be?",
+    a: "Up to 2 GiB per transfer. Folders are sent as they are; symlinks and special files are refused.",
+  },
+  {
+    q: "Which relay does it use by default?",
+    a: (
+      <>
+        <Code>{DEFAULT_RELAY}</Code>. It only ever sees the room name and ciphertext. Override per
+        command with <Code>-s</Code>, with <Code>NGUIRIM_SERVER</Code>, or save one with{" "}
+        <Code>nguirim config -s</Code>.
+      </>
+    ),
+  },
+];
+
+export function Faq() {
+  return (
+    <Section
+      id="faq"
+      eyebrow="FAQ"
+      title="Questions, answered."
+      split
+      lead={
+        <>
+          Something missing?{" "}
+          <a
+            href={`${REPO_URL}/issues`}
+            className="font-medium text-fg underline underline-offset-4"
+          >
+            Open an issue
+          </a>
+          .
+        </>
+      }
+    >
+      <div className="divide-y divide-line border-y border-line">
+        {faqs.map((f) => (
+          <details key={f.q} className="group">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 font-semibold">
+              {f.q}
+              <Plus
+                aria-hidden="true"
+                className="faq-icon size-5 shrink-0 text-muted transition-transform"
+              />
+            </summary>
+            <div className="pb-5 text-muted">{f.a}</div>
+          </details>
+        ))}
+      </div>
+    </Section>
+  );
+}
