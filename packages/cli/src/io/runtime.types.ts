@@ -1,5 +1,5 @@
+import type { Transport } from "../transport/transport.env.ts";
 import type { Clipboard } from "./clipboard.service.ts";
-import type { Transport } from "./transport.port.ts";
 
 /** Everything the commands touch outside the process; injected so tests need no real terminal. */
 export interface Runtime {

@@ -4,11 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createApp, serveOptions } from "../../../server/src/app.route.ts";
 import type { Room } from "../../../server/src/room.store.ts";
 import { loadConfig, type ServerConfig } from "../../../server/src/server.config.ts";
-import {
-  startReceive,
-  startSend,
-  type TransferEvent,
-} from "../../src/transport/session.service.ts";
+import { startReceive, startSend, type TransferEvent } from "../../src/transport/transport.env.ts";
 
 /** Starts the real relay on 127.0.0.1:0; `room(np)` exposes server-side room state. */
 export function startRelay(overrides: Partial<ServerConfig> = {}) {

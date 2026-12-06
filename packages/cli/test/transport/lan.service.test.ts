@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { connect, createServer, type Socket } from "node:net";
-import { concat, u8 } from "../../src/crypto/bytes.util.ts";
+import { concat, u8 } from "@nguirim/core";
 import { dialLan, lanReceive, lanSend, listenLan } from "../../src/transport/lan.service.ts";
 import { collect, random, streamOf } from "./transport.harness.ts";
 

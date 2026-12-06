@@ -1,7 +1,7 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { concat } from "@nguirim/core";
 import { WS_ACK_WINDOW, WS_SERVER_CAP } from "@nguirim/shared";
-import { concat } from "../../src/crypto/bytes.util.ts";
-import { senderTimeouts, startReceive, startSend } from "../../src/transport/session.service.ts";
+import { senderTimeouts, startReceive, startSend } from "../../src/transport/transport.env.ts";
 import {
   digest,
   generated,

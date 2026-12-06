@@ -1,0 +1,46 @@
+{
+  "recordedWith": "node:crypto implementation at commit a501691 (packages/cli/src/crypto)",
+  "inputs": {
+    "prs": "6a616d62752d6b756461",
+    "nameplate": "42",
+    "sid": "0102030405060708090a0b0c0d0e0f10",
+    "scalarA": "1112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30",
+    "scalarB": "5152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70",
+    "ns": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+    "nr": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+    "offer": {
+      "t": "offer",
+      "kind": "files",
+      "name": "foto",
+      "fileCount": 2,
+      "bytes": 17,
+      "wireBytes": 97
+    },
+    "salt": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+    "bigPlain": "bytes (7 + i) & 0xff, length RECORD_SIZE + 1"
+  },
+  "cpace": {
+    "ya": "2a5b1dd9078cab189f0d1177fddf49473570091d5961264e2bb12ab600adc046",
+    "yb": "f2858993b2264c6880cfeae005f6c43a4ca43163fc7129643af84d27f0645224",
+    "isk": "ead83943479b8d848d79a221a51d2a322a26ca608f112c33ce882c06295df9f0a2d7e47ec6eae5ff01ee9c0094385fd5a3817cb4e87d648bd0ae9b4db61b800f"
+  },
+  "keys": {
+    "confirmS": "7871d16f43bb36ea37f082c7fffd848d93fcb55c52a03b399a86fb38024b59ee",
+    "confirmR": "7798789e525d6bc39d3c64576ede062e1062444f6ea760a1f49e05213f8ac1b9",
+    "mboxS2r": "7eeabf8cef20ce9054395e966f400f18e60a211103f0c31f0fcee6371520fd74",
+    "mboxR2s": "7b64cf9c213c8702f563fb4986ce4d0656bbbf41ddcfeea1bce3fed11c973da9",
+    "lan": "751b40ec6871d9d736b573b7c8a910f44380bd8d01b917a5b55bb34f805d5b0e"
+  },
+  "confirmS": "a5d19ae30fd6db0c53ba4486bc40cbec98b154cdc0cdfc3d63af15b31e9c1439",
+  "confirmR": "9d79478e5d6497544179ecf5cd144ef096c68678edf2816f72542753d93c99c5",
+  "lanTagR": "2917df55edab718ec9b85bfa2a89db1a7ac4a699854e1d70298350f3e6009d1e",
+  "lanTagS": "53fcc6e72c0ef66853e0fa1548f2e666dea7cad4f506f938491f02f91b018396",
+  "sealedOfferS2r0": "fa21c885d9ddac19b923acb907f5f1f5e3709d12be32ee30028ab8e38fec093c6b9871ffd8fae88df64be36b29ffeda048be2f142486f80df77c217cbbf5f1de7d6a2e789807290dbfdf5d6788755b7b578299513f0cc5323eb3dbc945d6dc58098f",
+  "sealedAcceptR2s3": "1df5b759d514712447da43edd8e5a5ed0828295ebac1f636fedb2fde6e0a",
+  "stream": {
+    "empty": "4e47524d01000000000100000000000000000000c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf9bdfb586c105bf75624b8424b957790f",
+    "small": "4e47524d01000000000100000000000000000011c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfffb2b54bd474b1e36939807524f7835b0dc331836fd58e3bd14d14dfe4135f52fa",
+    "smallPlain": "303132333435363738393a3b3c3d3e3f40",
+    "twoRecordsSha256": "48bbf7b0b738b422e06f0c9990225a7078ba65069ea94c6df685c40634e91623"
+  }
+}

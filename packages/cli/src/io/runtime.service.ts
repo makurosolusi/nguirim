@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
+import type { Transport } from "../transport/transport.env.ts";
 import { createClipboard } from "./clipboard.service.ts";
 import type { Runtime } from "./runtime.types.ts";
-import type { Transport } from "./transport.port.ts";
 import { askYesNo, readTtyLine } from "./tty.service.ts";
 
 function writeStdout(chunk: string | Uint8Array): Promise<void> {

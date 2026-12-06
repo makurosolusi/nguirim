@@ -5,7 +5,7 @@ import { formatBytes, plural, viaLabel } from "./io/format.view.ts";
 import type { CommandCtx, CommandFlags } from "./io/runtime.types.ts";
 import { type Spool, spoolFromBytes, spoolToTemp } from "./io/stdin.service.ts";
 import { createTransferView } from "./io/transfer.view.ts";
-import type { OfferInfo } from "./io/transport.port.ts";
+import type { OfferInfo } from "./transport/transport.env.ts";
 
 const TEXT_NAME = "text";
 

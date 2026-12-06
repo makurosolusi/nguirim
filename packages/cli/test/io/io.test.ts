@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { ArchiveError } from "@nguirim/core";
 import { CodeError, ERROR_INFO, ErrorCode } from "@nguirim/shared";
-import { ArchiveError } from "../../src/archive/archive.error.ts";
 import { pickClipboardTools } from "../../src/io/clipboard.service.ts";
 import {
   CliError,

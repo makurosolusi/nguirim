@@ -2,6 +2,7 @@ import { unsafe } from "./archive.error.ts";
 
 const MAX_PATH_BYTES = 4096;
 const MAX_SEGMENT_BYTES = 255;
+const utf8Length = (s: string) => new TextEncoder().encode(s).length;
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
 // Control chars, Windows-invalid chars, ':' (drive letters, streams) and '\' (separator tricks).
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are exactly what is rejected
@@ -13,7 +14,7 @@ export const TMP_PREFIX = ".nguirim-tmp-";
 /** Validates an archive-relative path (no trailing slash) and returns its segments; throws UNSAFE_ARCHIVE. */
 export function validateEntryPath(raw: string): string[] {
   if (raw.length === 0) throw unsafe("empty entry path");
-  if (Buffer.byteLength(raw) > MAX_PATH_BYTES) throw unsafe("entry path too long");
+  if (utf8Length(raw) > MAX_PATH_BYTES) throw unsafe("entry path too long");
   const shown = JSON.stringify(raw);
   const segments = raw.split("/");
   for (const s of segments) {
@@ -23,7 +24,7 @@ export function validateEntryPath(raw: string): string[] {
     if (/[. ]$/.test(s)) throw unsafe(`segment ends with dot or space in ${shown}`);
     if (WINDOWS_RESERVED.test((s.split(".")[0] as string).trimEnd()))
       throw unsafe(`reserved name in ${shown}`);
-    if (Buffer.byteLength(s) > MAX_SEGMENT_BYTES) throw unsafe(`segment too long in ${shown}`);
+    if (utf8Length(s) > MAX_SEGMENT_BYTES) throw unsafe(`segment too long in ${shown}`);
   }
   if ((segments[0] as string).toLowerCase().startsWith(TMP_PREFIX))
     throw unsafe("reserved top-level name");

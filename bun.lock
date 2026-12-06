@@ -13,9 +13,22 @@
     "packages/cli": {
       "name": "@nguirim/cli",
       "version": "0.1.0",
+      "bin": {
+        "nguirim": "src/main.ts",
+      },
+      "dependencies": {
+        "@nguirim/core": "workspace:*",
+        "@nguirim/shared": "workspace:*",
+        "@noble/curves": "2.4.0",
+      },
+    },
+    "packages/core": {
+      "name": "@nguirim/core",
+      "version": "0.0.0",
       "dependencies": {
         "@nguirim/shared": "workspace:*",
         "@noble/curves": "2.4.0",
+        "@noble/hashes": "2.4.0",
       },
     },
     "packages/server": {
@@ -81,6 +94,8 @@
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
     "@nguirim/cli": ["@nguirim/cli@workspace:packages/cli"],
+
+    "@nguirim/core": ["@nguirim/core@workspace:packages/core"],
 
     "@nguirim/server": ["@nguirim/server@workspace:packages/server"],
 
