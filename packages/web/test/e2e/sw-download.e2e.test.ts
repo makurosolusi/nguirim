@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Browser, chromeAvailable } from "./browser.harness.ts";
-import { APP_CSP, buildWeb, serveDist, web } from "./dist.server.ts";
+import { buildWeb, serveDist, web } from "./dist.server.ts";
 
 const SIZE = 4 * 1024 * 1024;
 const CHUNK = 256 * 1024;
@@ -18,11 +18,7 @@ beforeAll(async () => {
   const entry = join(import.meta.dir, "sw-download.page.ts");
   const out = await Bun.build({ entrypoints: [entry], target: "browser" });
   if (!out.success) throw new Error(`test page build failed: ${out.logs.join("; ")}`);
-  // serviceWorker.register() needs a TrustedScriptURL when Trusted Types are required, and
-  // `trusted-types 'none'` allows no policy, so the plan's CSP cannot register the SW at all.
-  // This test uses the proposed fix: one named policy (`nguirim-sw`) instead of 'none'.
-  const csp = APP_CSP.replace("trusted-types 'none'", "trusted-types nguirim-sw");
-  server = serveDist({ [TEST_SCRIPT]: (await out.outputs[0]?.text()) ?? "" }, csp);
+  server = serveDist({ [TEST_SCRIPT]: (await out.outputs[0]?.text()) ?? "" });
 }, 60_000);
 afterAll(async () => {
   await browser?.close();

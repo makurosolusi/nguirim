@@ -107,3 +107,39 @@ export async function roomIsGone(
     return false; // offline or slow: the core reconnect logic decides, not this check
   }
 }
+
+/** The one URL the Trusted Types policy vouches for. */
+export const SW_SCRIPT_URL = "/app/sw.js";
+/** Scope of the app Service Worker. */
+export const SW_SCOPE = "/app/";
+/** Name of the only Trusted Types policy the /app/ CSP allows (`trusted-types nguirim-sw`). */
+export const SW_POLICY_NAME = "nguirim-sw";
+
+interface TrustedTypesApi {
+  createPolicy(
+    name: string,
+    rules: { createScriptURL(url: string): string },
+  ): {
+    createScriptURL(url: string): string;
+  };
+}
+
+/** Pass `url` through the `nguirim-sw` policy (plain string without Trusted Types); throws for any URL but SW_SCRIPT_URL. */
+export function swScriptUrl(trustedTypes: TrustedTypesApi | undefined): string {
+  const rules = {
+    createScriptURL(url: string) {
+      if (url !== SW_SCRIPT_URL)
+        throw new Error(`Only ${SW_SCRIPT_URL} may be registered as a script.`);
+      return url;
+    },
+  };
+  return trustedTypes
+    ? trustedTypes.createPolicy(SW_POLICY_NAME, rules).createScriptURL(SW_SCRIPT_URL)
+    : rules.createScriptURL(SW_SCRIPT_URL);
+}
+
+/** Register the app Service Worker (scope /app/); call once on load. */
+export function registerAppServiceWorker(): Promise<ServiceWorkerRegistration> {
+  const tt = (globalThis as { trustedTypes?: TrustedTypesApi }).trustedTypes;
+  return navigator.serviceWorker.register(swScriptUrl(tt), { scope: SW_SCOPE });
+}

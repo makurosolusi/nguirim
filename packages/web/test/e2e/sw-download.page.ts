@@ -1,21 +1,12 @@
 // Test-only page script (bundled by the e2e test): registers the real sw.js and drives openDownload.
+
 import { browserEnv, openDownload } from "../../src/app/download.service.ts";
+import { registerAppServiceWorker } from "../../src/app/lifecycle.service.ts";
 
 const w = window as unknown as Record<string, unknown>;
 
 w.__ready = async () => {
-  // Trusted Types: the only policy allowed by the CSP, and it only vouches for the SW URL.
-  const policy = (
-    window as unknown as {
-      trustedTypes: { createPolicy(n: string, r: object): { createScriptURL(u: string): string } };
-    }
-  ).trustedTypes.createPolicy("nguirim-sw", {
-    createScriptURL: (url: string) => {
-      if (url !== "/app/sw.js") throw new Error("Only /app/sw.js may be registered.");
-      return url;
-    },
-  });
-  await navigator.serviceWorker.register(policy.createScriptURL("/app/sw.js"), { scope: "/app/" });
+  await registerAppServiceWorker();
   await navigator.serviceWorker.ready;
   if (!navigator.serviceWorker.controller) {
     await new Promise((ok) =>

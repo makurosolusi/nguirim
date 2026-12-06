@@ -6,7 +6,7 @@ export const web = join(import.meta.dir, "..", "..");
 export const dist = join(web, "dist");
 /** The /app/ CSP from PLAN/web-client-plan.md section 2. */
 export const APP_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types nguirim-sw";
 
 /** Serve dist/ the way the relay will: /app redirect, index.html for directories, CSP on /app/. */
 export function serveDist(

@@ -4,6 +4,7 @@ import {
   holdWakeLock,
   type LifecycleEnv,
   roomIsGone,
+  swScriptUrl,
 } from "../src/app/lifecycle.service.ts";
 
 /** Fake browser: tracks locks, visibility and pagehide listeners. */
@@ -103,4 +104,22 @@ test("roomIsGone: 404/410 mean gone; other answers and failures mean alive", asy
     fetch: async () => Promise.reject(new TypeError("offline")),
   };
   expect(await roomIsGone("/x", "t", offline)).toBe(false);
+});
+
+test("the SW Trusted Types policy vouches for /app/sw.js only", () => {
+  const policies: string[] = [];
+  const rules: { createScriptURL(u: string): string }[] = [];
+  const tt = {
+    createPolicy(name: string, r: { createScriptURL(u: string): string }) {
+      policies.push(name);
+      rules.push(r);
+      return r;
+    },
+  };
+  expect(swScriptUrl(tt)).toBe("/app/sw.js");
+  expect(policies).toEqual(["nguirim-sw"]);
+  for (const bad of ["/app/sw.js?x", "/sw.js", "https://evil.test/app/sw.js", ""]) {
+    expect(() => rules[0]?.createScriptURL(bad), bad).toThrow();
+  }
+  expect(swScriptUrl(undefined)).toBe("/app/sw.js"); // no Trusted Types: plain string
 });

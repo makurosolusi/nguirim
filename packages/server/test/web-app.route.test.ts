@@ -20,7 +20,7 @@ const { app } = createApp({ config: loadConfig({}), assets: (p) => assets.get(p)
 const get = (path: string) => app.handle(new Request(`http://localhost${path}`));
 
 const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types nguirim-sw";
 
 describe("web app at /app/", () => {
   test("GET /app redirects to /app/ with 308, no-cache, query kept", async () => {
