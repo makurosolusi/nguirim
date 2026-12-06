@@ -63,7 +63,7 @@ CLIs still work against old relays). Delete: `cli/src/io/transport.port.ts`.
 | Constants | `WS_SUBPROTOCOL`, `WS_BEARER_PREFIX` in shared | — |
 | `/app` route | `GET /app` → 301 `/app/`; dir paths serve `index.html`; `/app/dl/*` → 404 (SW only) | — |
 | Service Worker | `skipWaiting` + `clients.claim`; only registered `/app/dl/<id>`; no caching/offline | — |
-| `/app/` headers | CSP `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'` + COOP same-origin | — |
+| `/app/` headers | CSP `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'` + COOP same-origin | — |
 | All pages | `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` | — |
 | Caching | hashed `assets/*` immutable 1 y; HTML + `sw.js` no-cache; `/v1` no-store | — |
 | Cloudflare | README: turn off Rocket Loader, Email Obfuscation, Zaraz, Auto Minify | — |
