@@ -71,8 +71,8 @@ Windows: download `nguirim-windows-x64.exe` (or `-arm64.exe`) from the [latest r
 
 Open `/app/` on the relay. For the default relay: <https://nguirim.malikkurosaki.com/app/>. No install, no login.
 
-| 1. Pick files or text | 2. Share the code | 3. Watch progress | 4. Done |
-| --- | --- | --- | --- |
+| 1. Pick files or text                                         | 2. Share the code                                                                         | 3. Watch progress                                                           | 4. Done                                              |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------- |
 | ![Sender with files picked](ASSETS_README/app-send-files.png) | ![Code, link and QR code while waiting for the receiver](ASSETS_README/app-send-code.png) | ![Transfer progress in dark mode](ASSETS_README/app-send-progress-dark.png) | ![Transfer summary](ASSETS_README/app-send-done.png) |
 
 On the receiving side, the page shows what is on offer. Tap **Save** to take it or decline.
@@ -118,14 +118,14 @@ nguirim sapi-kuda-kerbau -c           # text goes to the clipboard
 
 ### Command reference
 
-| Command                       | What it does                                                                |
-| ----------------------------- | --------------------------------------------------------------------------- |
-| `nguirim send <paths...>`     | Send files or folders and print a code                                      |
-| `nguirim send -t "text"`      | Send text (or pipe it in)                                                   |
-| `nguirim send -c`             | Send the clipboard                                                          |
-| `nguirim <code>`              | Receive                                                                     |
-| `nguirim config -s <url>`     | Save a relay. Without `-s`: show the relay in effect. `--reset`: default    |
-| `nguirim update`              | Update nguirim                                                              |
+| Command                   | What it does                                                             |
+| ------------------------- | ------------------------------------------------------------------------ |
+| `nguirim send <paths...>` | Send files or folders and print a code                                   |
+| `nguirim send -t "text"`  | Send text (or pipe it in)                                                |
+| `nguirim send -c`         | Send the clipboard                                                       |
+| `nguirim <code>`          | Receive                                                                  |
+| `nguirim config -s <url>` | Save a relay. Without `-s`: show the relay in effect. `--reset`: default |
+| `nguirim update`          | Update nguirim                                                           |
 
 | Option                             | Meaning                                                                                |
 | ---------------------------------- | -------------------------------------------------------------------------------------- |
@@ -215,11 +215,11 @@ The relay is one binary and keeps everything in memory. It also serves the landi
 
 Download the file for your platform from a [release](https://github.com/makurosolusi/nguirim/releases/latest):
 
-| Platform                | File                                                   |
-| ----------------------- | ------------------------------------------------------ |
-| Linux                   | `nguirim-server-linux-x64`, `nguirim-server-linux-arm64`     |
-| macOS (Apple silicon)   | `nguirim-server-darwin-arm64`                          |
-| Android (Termux)        | `nguirim-server-android-arm64`, `nguirim-server-android-x64` |
+| Platform              | File                                                         |
+| --------------------- | ------------------------------------------------------------ |
+| Linux                 | `nguirim-server-linux-x64`, `nguirim-server-linux-arm64`     |
+| macOS (Apple silicon) | `nguirim-server-darwin-arm64`                                |
+| Android (Termux)      | `nguirim-server-android-arm64`, `nguirim-server-android-x64` |
 
 Files are `.xz` or `.gz` compressed:
 
