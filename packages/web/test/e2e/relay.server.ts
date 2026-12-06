@@ -37,32 +37,49 @@ export async function startRelay(): Promise<Relay> {
   };
   const reader = proc.stdout.getReader();
   let out = "";
-  const deadline = Date.now() + START_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    out += new TextDecoder().decode(value);
-    const url = /listening on (http:\/\/\S+)/.exec(out)?.[1];
-    if (url) {
-      void (async () => {
-        while (!(await reader.read()).done); // keep the pipe drained
-      })();
-      return { url, stop };
+  // The deadline holds even while read() blocks on a relay that prints nothing.
+  const timer = setTimeout(() => proc.kill(), START_TIMEOUT_MS);
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      out += new TextDecoder().decode(value);
+      const url = /listening on (http:\/\/\S+)/.exec(out)?.[1];
+      if (url) {
+        void (async () => {
+          while (!(await reader.read()).done); // keep the pipe drained
+        })();
+        return { url, stop };
+      }
     }
+  } finally {
+    clearTimeout(timer);
   }
   await stop();
-  throw new Error(`relay did not start: ${out}`);
+  throw new Error(`relay did not start within ${START_TIMEOUT_MS} ms: ${out}`);
+}
+
+const clis = new Set<ReturnType<typeof Bun.spawn>>();
+
+/** Kill CLI processes still running (call in afterEach so a failed test leaves none behind). */
+export async function killClis(): Promise<void> {
+  for (const p of clis) p.kill();
+  await Promise.all([...clis].map((p) => p.exited));
+  clis.clear();
 }
 
 /** Spawn the CLI (`bun packages/cli/src/main.ts …`) in `cwd` against `relay`. */
 export function spawnCli(relay: Relay, args: string[], cwd: string) {
-  return Bun.spawn(["bun", CLI_MAIN, ...args], {
+  const proc = Bun.spawn(["bun", CLI_MAIN, ...args], {
     cwd,
     env: { ...process.env, NGUIRIM_SERVER: relay.url },
     stdout: "pipe",
     stderr: "pipe",
     stdin: "ignore",
   });
+  clis.add(proc);
+  void proc.exited.then(() => clis.delete(proc));
+  return proc;
 }
 
 /** Start `nguirim send …` and resolve with its code once printed; `done` resolves with exit + stderr. */

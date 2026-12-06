@@ -1,8 +1,9 @@
 // e2e table (plan §6), happy paths: web↔CLI and web↔web through the real relay, under the real /app/ CSP.
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { wireBytes } from "@nguirim/core";
 import {
   act,
   NO_THROTTLE,
@@ -15,7 +16,7 @@ import {
 } from "./app.page.ts";
 import { Browser, chromeAvailable, type Page } from "./browser.harness.ts";
 import { buildWeb } from "./dist.server.ts";
-import { cliReceive, cliSend, type Relay, sha256, startRelay } from "./relay.server.ts";
+import { cliReceive, cliSend, killClis, type Relay, sha256, startRelay } from "./relay.server.ts";
 
 const T = 60_000;
 let relay: Relay;
@@ -47,6 +48,7 @@ afterAll(async () => {
   await relay?.stop();
   if (work) rmSync(work, { recursive: true, force: true });
 }, 20_000);
+afterEach(killClis);
 
 /** CSP row of the table: a whole transfer ran with zero violations on every page. */
 async function expectNoCsp(...ps: Page[]) {
@@ -100,15 +102,28 @@ test.skipIf(!chromeAvailable)(
 );
 
 test.skipIf(!chromeAvailable)(
-  "web → CLI: text arrives byte for byte",
+  "web → CLI: text arrives byte for byte; the web sender's close report reaches the relay",
   async () => {
+    const stats = async () =>
+      (await (await fetch(`${relay.url}/v1/stats`)).json()) as {
+        transfers: { text: number };
+        transport: { ws: number };
+        bytes: { total: number };
+      };
+    const before = await stats();
     const page = await app();
     const text = "halo dari browser — ünïcödé ✓\nline two";
     const code = await webSend(page, () => page.type("#send-text", text), "send-text");
     const got = await cliReceive(relay, [code], dir("cli-text"));
     expect(got.exit, got.err).toBe(0);
     expect(got.out).toBe(text);
-    await waitView(page, "send-done");
+    await waitView(page, "send-done"); // shown after the core's DELETE with the report returned
+    const after = await stats();
+    expect(after.transfers.text - before.transfers.text).toBe(1);
+    expect(after.transport.ws - before.transport.ws).toBe(1);
+    // Relay bytes are what it actually carried (sealed, plus framing), not the report's plaintext size.
+    const plain = BigInt(new TextEncoder().encode(text).length);
+    expect(after.bytes.total - before.bytes.total).toBeGreaterThanOrEqual(Number(wireBytes(plain)));
     await expectNoCsp(page);
   },
   T,

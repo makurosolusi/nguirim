@@ -1,13 +1,13 @@
 // e2e table (plan §6), failure rows: wrong code, integrity failure per download tier, reduced capability.
 // Tier a (save picker) is not automatable headless (no one answers the picker); see the report/README.
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { truncate } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WORDLIST } from "@nguirim/shared";
 import { BLOB_CAP_BYTES } from "../../src/app/download.service.ts";
-import { TOO_BIG_FOR_BROWSER, webMessage } from "../../src/app/messages.ts";
+import { TOO_BIG_FOR_BROWSER, TOO_LARGE_TO_SEND, webMessage } from "../../src/app/messages.ts";
 import {
   act,
   COUNT_BLOB_URLS,
@@ -25,7 +25,7 @@ import {
 } from "./app.page.ts";
 import { Browser, chromeAvailable, type Page } from "./browser.harness.ts";
 import { buildWeb } from "./dist.server.ts";
-import { cliSend, type Relay, sha256, startRelay } from "./relay.server.ts";
+import { cliSend, killClis, type Relay, sha256, startRelay } from "./relay.server.ts";
 
 const T = 60_000;
 let relay: Relay;
@@ -48,6 +48,7 @@ afterAll(async () => {
   await relay?.stop();
   if (work) rmSync(work, { recursive: true, force: true });
 }, 20_000);
+afterEach(killClis);
 
 const noCsp = async (...ps: Page[]) => {
   for (const p of ps) expect(await p.cspViolations()).toEqual([]);
@@ -166,6 +167,49 @@ test.skipIf(!chromeAvailable)(
     expect(await slot(receiver, "receive-error")).toBe(TOO_BIG_FOR_BROWSER);
     expect((await sender.done).exit).not.toBe(0);
     await noCsp(receiver);
+  },
+  T,
+);
+
+test.skipIf(!chromeAvailable)(
+  "over 2 GiB is refused before any room is created",
+  async () => {
+    const file = fixture("too-big.bin", new Uint8Array(0));
+    await truncate(file, 2 * 1024 ** 3 + 1); // sparse: picking it reads nothing
+    const sender = await openApp(tx, relay);
+    await setFiles(sender, "#pick-files", [file]);
+    await sender.waitFor(`!document.querySelector('[data-action="send-files"]').hidden`);
+    await act(sender, "send-files");
+    await waitView(sender, "send-error");
+    expect(await slot(sender, "send-error")).toBe(TOO_LARGE_TO_SEND);
+    expect(sender.requestsMatching(/\/v1\//)).toEqual([]);
+    await noCsp(sender);
+  },
+  T,
+);
+
+test.skipIf(!chromeAvailable)(
+  "Cancel while waiting for the receiver to accept deletes the room",
+  async () => {
+    const sender = await openApp(tx, relay);
+    const receiver = await openApp(rx, relay);
+    const file = fixture("cancel.bin", random(1000));
+    const code = await webSend(sender, () => setFiles(sender, "#pick-files", [file]));
+    await webReceive(receiver, code);
+    await waitView(receiver, "receive-offer");
+    await waitView(sender, "send-connected");
+    expect(await slot(sender, "connected")).toBe("Waiting for the receiver to accept…");
+    await act(sender, "cancel");
+    await waitView(sender, "send-idle");
+    // The sender's close deletes the room: the receiver's Save then fails, and a fresh join finds nothing.
+    await act(receiver, "save");
+    await waitView(receiver, "receive-error");
+    const np = code.split("-")[0];
+    const again = await fetch(`${relay.url}/v1/rooms/${np}/join`, { method: "POST" });
+    expect(again.status).toBe(404);
+    await Bun.sleep(300);
+    expect(readdirSync(rx.downloadDir).filter((f) => f.startsWith("cancel"))).toEqual([]);
+    await noCsp(sender, receiver);
   },
   T,
 );
