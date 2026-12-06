@@ -4,6 +4,15 @@
 export const u8 = (b: { buffer: ArrayBufferLike; byteOffset: number; byteLength: number }) =>
   new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
 
+/**
+ * The same bytes typed as ArrayBuffer-backed, which the DOM typings of WebCrypto, fetch and
+ * WebSocket require; copies only a SharedArrayBuffer-backed view (never produced here).
+ */
+export const plainBytes = (b: Uint8Array): Uint8Array<ArrayBuffer> =>
+  b.buffer instanceof ArrayBuffer
+    ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength)
+    : new Uint8Array(b);
+
 /** Concatenate byte arrays into a new array. */
 export function concat(...parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));

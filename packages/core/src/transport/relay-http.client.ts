@@ -1,6 +1,7 @@
 /** HTTP chunk relay (PLAN §2.5): sender PUTs 4 MiB chunks, receiver GETs them in order. */
 
 import { CHUNK_SIZE, ErrorCode } from "@nguirim/shared";
+import { plainBytes } from "../crypto/bytes.util.ts";
 import { ChunkReader } from "./chunk.reader.ts";
 import { type RoomClient, relayError, relayFetch, retryAfterMs, sleep } from "./mailbox.client.ts";
 import { networkError, TransferError, transferError } from "./transfer.error.ts";
@@ -59,7 +60,7 @@ export async function httpSend(room: RoomClient, wire: ReadableStream<Uint8Array
     const res = await untilFinal(room, op, () =>
       relayFetch(
         room.url(`chunks/${i}`),
-        { method: "PUT", headers: room.auth, body: chunk },
+        { method: "PUT", headers: room.auth, body: plainBytes(chunk) },
         op,
         room.signal,
       ),
