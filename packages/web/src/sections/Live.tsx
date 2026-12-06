@@ -135,7 +135,8 @@ export function Live() {
           value={<Stat k="uptime" placeholder="0s" />}
           sub={
             <>
-              <Stat k="activeRooms" /> transfers in progress
+              {/* Count last: "N transfers" would read "1 transfers"; the number is only known at runtime. */}
+              Transfers in progress: <Stat k="activeRooms" />
             </>
           }
         />
