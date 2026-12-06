@@ -111,8 +111,9 @@ export async function startSend(opts: SendOptions) {
         });
         sending.catch(ignore); // raced below; a done{ok} that wins makes later send errors moot
         const early = await Promise.race([sending.then(() => null), peer]).catch((err) =>
-          // A receiver that stops on purpose (sink failure) closes the transport before its
-          // sealed done{ok:false} arrives; report its reason rather than the broken transport.
+          // A receiver that stops on purpose (sink failure) tears down the transport and posts a
+          // sealed done{ok:false}; the mailbox is not ordered with the transport, so the teardown
+          // can arrive first. Prefer the receiver's reason over the broken transport.
           withTimeout(peer, senderTimeouts.failReasonWaitMs, "waiting for the receiver's reason")
             .catch(() => null)
             .then((m) => {

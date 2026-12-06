@@ -1,5 +1,12 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import type { TransferError } from "@nguirim/core";
+import {
+  startReceive as coreStartReceive,
+  startSend as coreStartSend,
+  networkError,
+  TransferError as TransferErr,
+  type TransportEnv,
+} from "@nguirim/core";
 import { ErrorCode } from "@nguirim/shared";
 import { senderTimeouts, startReceive, startSend } from "../../src/transport/transport.env.ts";
 import { startRelay, streamOf, withTransport } from "./transport.harness.ts";
@@ -56,5 +63,68 @@ describe("sender waits", () => {
     ctl.abort();
     await expect(sending).rejects.toMatchObject({ code: ErrorCode.REJECTED });
     expect(performance.now() - t0).toBeLessThan(2000);
+  });
+});
+
+/** test-only: in-process "LAN" whose send fails at once and whose receive never yields data. */
+const brokenLan: TransportEnv = {
+  openSocket: () => {
+    throw new Error("test-only: WebSocket not used");
+  },
+  lan: {
+    listen: async () => ({
+      hints: [{ host: "test.invalid", port: 1 }],
+      selected: Promise.resolve("sock"),
+      close: () => undefined,
+    }),
+    dial: async () => "sock",
+    send: async (_s, wire) => {
+      await wire.cancel();
+      throw networkError("test-only LAN send (connection closed)");
+    },
+    receive: () => new ReadableStream<Uint8Array>(),
+  },
+};
+
+/** Sender and receiver over `brokenLan`; the receiver's sink runs `sink` instead of reading. */
+async function brokenTransfer(sink: () => Promise<void>) {
+  const sender = await coreStartSend({ server: relay.url, env: brokenLan });
+  const sending = sender.transfer(offer, payload).then(
+    (): TransferError | null => null,
+    (e) => e as TransferError,
+  );
+  const receiver = await coreStartReceive({ server: relay.url, code: sender.code, env: brokenLan });
+  const accepted = receiver.accept(sink).catch(() => undefined); // the receiver's own failure is not under test
+  return { sending, accepted };
+}
+
+describe("sender after a transport failure", () => {
+  test("waits for the receiver's sealed reason and reports its code", async () => {
+    const t = await brokenTransfer(async () => {
+      await Bun.sleep(300);
+      throw new TransferErr(ErrorCode.UNSAFE_ARCHIVE, "test-only sink failure");
+    });
+    expect((await t.sending)?.code).toBe(ErrorCode.UNSAFE_ARCHIVE);
+    await t.accepted;
+  });
+
+  test("no reason arrives: reports the transport error after failReasonWaitMs", async () => {
+    senderTimeouts.failReasonWaitMs = 300; // test-only
+    let release = () => {};
+    const t0 = performance.now();
+    const t = await brokenTransfer(
+      () =>
+        new Promise<void>((r) => {
+          release = r;
+        }),
+    );
+    const err = await t.sending;
+    const waited = performance.now() - t0;
+    expect(err?.code).toBe("NETWORK");
+    expect(String((err?.cause as Error | undefined)?.message)).toContain("test-only LAN send");
+    expect(waited).toBeGreaterThanOrEqual(300);
+    expect(waited).toBeLessThan(1500);
+    release();
+    await t.accepted;
   });
 });
