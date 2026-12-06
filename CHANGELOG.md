@@ -14,6 +14,7 @@ All notable changes to nguirim are listed here. Versions follow [Semantic Versio
 
 - Codes now use only common Indonesian animal names (`sapi-kuda-kerbau`); fruits and English words are gone. The list shrank to 183 words, so a relay holds at most 183 open rooms. Update every CLI and the relay together: a code is checked against the local list, so an older build rejects a code with one of the 21 new words (or autocorrects it to a nearby old word, which then counts as a wrong guess), and a new build rejects fruit codes and nameplates from an older relay or sender.
 - The relay sends `Referrer-Policy` and `X-Content-Type-Options` on every page, and a strict Content-Security-Policy on `/app/`.
+- Landing page and web app redesigned in the standard shadcn/ui neutral style. The web app now guides each step: file list with sizes, a five-step timeline, the code with copy, link, QR and Share, live speed and time left, a summary when done, and "did you mean" hints when typing a code.
 - After a broken direct connection, the sender waits up to 2 s for the receiver's failure reason, so it shows the real cause.
 
 ### Fixed
