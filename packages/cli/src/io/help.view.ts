@@ -7,6 +7,7 @@ Usage:
   nguirim send -c                      send the clipboard
   nguirim <code>                       receive, e.g. nguirim sapi-jambu-kuda
   nguirim update                       update nguirim
+  nguirim config -s <url>              save the server (no -s: show it; --reset: back to default)
 
 Options:
   -o <dir>         save received files in <dir> (default: current folder)

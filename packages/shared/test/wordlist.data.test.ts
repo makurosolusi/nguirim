@@ -2,7 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { WORDLIST } from "../src/index.ts";
 
 // test-only: CLI subcommands and flag names a word must never collide with.
-const CLI_WORDS = ["send", "update", "help", "version", "force", "quiet", "server", "ask", "text"];
+const CLI_WORDS = [
+  "send",
+  "update",
+  "config",
+  "receive",
+  "reset",
+  "help",
+  "version",
+  "force",
+  "quiet",
+  "server",
+  "ask",
+  "text",
+];
 
 function levenshtein(a: string, b: string): number {
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);

@@ -65,12 +65,20 @@ nguirim sapi-jambu-kuda -c            # text goes to the clipboard
 
 ### Relay server
 
-Order of precedence: `-s`, the `NGUIRIM_SERVER` environment variable, the config file, then the default `https://nguirim.com`.
+Order of precedence: `-s`, the `NGUIRIM_SERVER` environment variable, the config file, then the default `https://nguirim.malikkurosaki.com`.
 
 Config file (optional), `~/.config/nguirim/config.json` (`$XDG_CONFIG_HOME/nguirim/config.json`; Windows: `%APPDATA%\nguirim\config.json`):
 
 ```json
 { "server": "https://relay.example.com" }
+```
+
+Let nguirim write it for you:
+
+```sh
+nguirim config -s https://relay.example.com   # check it is reachable, then save
+nguirim config                                # show the server in effect and where it comes from
+nguirim config --reset                        # back to the default
 ```
 
 ### Update

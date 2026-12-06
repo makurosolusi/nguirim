@@ -2,13 +2,14 @@ import { parseArgs } from "node:util";
 import { usageError } from "./io/exit.service.ts";
 import type { CommandFlags } from "./io/runtime.types.ts";
 
-export type Command = "send" | "receive" | "update" | "help" | "version";
+export type Command = "send" | "receive" | "update" | "config" | "help" | "version";
 
 export interface ParsedArgs {
   command: Command;
   /** Paths (send), text words (send -t) or code words (receive). */
   positionals: string[];
   server?: string;
+  reset: boolean;
   flags: CommandFlags;
 }
 
@@ -18,6 +19,7 @@ const OPTIONS = {
   server: { type: "string", short: "s" },
   quiet: { type: "boolean", short: "q" },
   force: { type: "boolean" },
+  reset: { type: "boolean" },
   ask: { type: "boolean" },
   clipboard: { type: "boolean", short: "c" },
   text: { type: "boolean", short: "t" },
@@ -32,7 +34,7 @@ function dashText(argv: string[]): string[] {
     : [...argv.slice(0, i), "--", ...argv.slice(i)];
 }
 
-const SUBCOMMANDS = new Set<string>(["send", "receive", "update"]);
+const SUBCOMMANDS = new Set<string>(["send", "receive", "update", "config"]);
 
 /** Parses argv (without runtime/script); a bare code (one or three words) means receive. */
 export function parseCli(argv: string[]): ParsedArgs {
@@ -60,6 +62,7 @@ export function parseCli(argv: string[]): ParsedArgs {
     command,
     positionals: rest,
     server: values.server,
+    reset: values.reset ?? false,
     flags: {
       quiet: values.quiet ?? false,
       force: values.force ?? false,

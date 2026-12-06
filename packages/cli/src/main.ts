@@ -2,6 +2,7 @@
 import pkg from "../package.json" with { type: "json" };
 import { parseCli } from "./cli.args.ts";
 import { resolveServer } from "./cli.config.ts";
+import { runConfig } from "./config.command.ts";
 import { describeError, EXIT_INTERRUPTED } from "./io/exit.service.ts";
 import { HELP } from "./io/help.view.ts";
 import { createRuntime } from "./io/runtime.service.ts";
@@ -47,6 +48,10 @@ export async function run(argv: string[], rt: Runtime): Promise<number> {
         say: (text) => rt.out.write(text),
         signal: rt.signal,
       });
+      return 0;
+    }
+    if (args.command === "config") {
+      await runConfig(args, rt);
       return 0;
     }
     const server = await resolveServer({
