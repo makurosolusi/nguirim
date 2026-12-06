@@ -3,34 +3,19 @@
  * HTTP chunks and tells the sender with sealed `transport{via}`. If the sender's WebSocket fails
  * before the first byte it answers `transport{via:"http"}`. Nothing switches after the first byte.
  *
- * NGUIRIM_TRANSPORT=lan|ws|http forces a single transport on both sides (tests and debugging);
- * a forced transport that fails is an error instead of a fallback. NGUIRIM_TRANSPORT=relay skips
- * LAN but keeps the normal WS → HTTP fallback.
+ * `env.forcedTransport()` (the CLI's NGUIRIM_TRANSPORT) forces lan|ws|http on both sides; a forced
+ * transport that fails is an error instead of a fallback. "relay" skips LAN but keeps WS → HTTP.
  */
 
-import {
-  httpReceive,
-  httpSend,
-  networkError,
-  openWs,
-  RELAY_STALL_MS,
-  type Session,
-  sleep,
-  transferError,
-  wsReceive,
-  wsSend,
-} from "@nguirim/core";
 import { ErrorCode, LAN_HANDSHAKE_MS, type TransportMessage } from "@nguirim/shared";
-import { dialLan, type LanHint, lanReceive, lanSend, listenLan } from "./lan.service.ts";
+import type { Session } from "./handshake.service.ts";
+import { sleep } from "./mailbox.client.ts";
+import { httpReceive, httpSend, RELAY_STALL_MS } from "./relay-http.client.ts";
+import { openWs, wsReceive, wsSend } from "./relay-ws.client.ts";
+import { networkError, transferError } from "./transfer.error.ts";
+import type { LanHint, TransportEnv, Via } from "./transport.env.ts";
 
-/** A data transport. */
-export type Via = TransportMessage["via"];
-
-/** Transport forced by NGUIRIM_TRANSPORT ("relay" = no LAN), or null for LAN → WS → HTTP. */
-export function forcedTransport(): Via | "relay" | null {
-  const v = process.env.NGUIRIM_TRANSPORT;
-  return v === "lan" || v === "ws" || v === "http" || v === "relay" ? v : null;
-}
+const forcedTransport = (env: TransportEnv) => env.forcedTransport?.() ?? null;
 
 /** Resolve `p` or fail after `ms` with `error` (default: NETWORK naming `what`). */
 export async function withTimeout<T>(
@@ -52,17 +37,18 @@ export async function withTimeout<T>(
   }
 }
 
-/** Sender: start the LAN listener unless a relay transport is forced. */
-export async function senderLan(s: Session) {
-  const forced = forcedTransport();
-  if (forced && forced !== "lan") return null;
-  return listenLan(s.keys.lan);
+/** Sender: start the LAN listener when the runtime has LAN and no relay transport is forced. */
+export async function senderLan(env: TransportEnv, s: Session) {
+  const forced = forcedTransport(env);
+  if (!env.lan || (forced && forced !== "lan")) return null;
+  return env.lan.listen(s.keys.lan);
 }
 
 type Lan = Awaited<ReturnType<typeof senderLan>>;
 
 /** Sender: stream `wire()` over the transport the receiver chose in `msg`. */
 export async function sendOverChannel(
+  env: TransportEnv,
   s: Session,
   lan: Lan,
   msg: TransportMessage,
@@ -71,22 +57,22 @@ export async function sendOverChannel(
   onVia: (via: Via) => void,
 ): Promise<void> {
   if (msg.via === "lan") {
-    if (!lan)
+    if (!lan || !env.lan)
       throw transferError(ErrorCode.INTEGRITY, "send", new Error("LAN chosen without hints"));
     const socket = await withTimeout(lan.selected, LAN_HANDSHAKE_MS, "LAN select");
     onVia("lan");
-    return lanSend(socket, wire(), s.room.signal);
+    return env.lan.send(socket, wire(), s.room.signal);
   }
   lan?.close();
   if (msg.via === "ws") {
-    const ws = await openWs(s.room).catch(async (err) => {
-      if (forcedTransport() === "ws") throw err;
+    const ws = await openWs(s.room, env.openSocket).catch(async (err) => {
+      if (forcedTransport(env) === "ws") throw err;
       await s.ctrl.send({ t: "transport", via: "http" });
       return null;
     });
     if (ws) {
       onVia("ws");
-      return wsSend(s.room, ws, wire(), total);
+      return wsSend(s.room, ws, wire(), total, env.openSocket);
     }
   }
   onVia("http");
@@ -95,29 +81,30 @@ export async function sendOverChannel(
 
 /** Receiver: pick a transport, tell the sender, and return the wire byte stream. */
 export async function receiveOverChannel(
+  env: TransportEnv,
   s: Session,
   hints: LanHint[],
   total: number,
   onVia: (via: Via) => void,
 ): Promise<ReadableStream<Uint8Array>> {
-  const forced = forcedTransport();
+  const forced = forcedTransport(env);
   if (!forced || forced === "lan") {
-    const socket = await dialLan(hints, s.keys.lan, s.room.signal);
-    if (socket) {
-      const stream = lanReceive(socket, total, s.room.signal);
+    const socket = env.lan ? await env.lan.dial(hints, s.keys.lan, s.room.signal) : null;
+    if (socket && env.lan) {
+      const stream = env.lan.receive(socket, total, s.room.signal);
       await s.ctrl.send({ t: "transport", via: "lan" });
       onVia("lan");
       return stream;
     }
-    if (forced) throw networkError("LAN connect (forced by NGUIRIM_TRANSPORT=lan)");
+    if (forced) throw networkError("LAN connect (LAN transport forced)");
   }
   if (forced !== "http") {
-    const ws = await openWs(s.room).catch((err) => {
+    const ws = await openWs(s.room, env.openSocket).catch((err) => {
       if (forced === "ws") throw err;
       return null;
     });
     if (ws) {
-      const link = wsReceive(s.room, ws, total);
+      const link = wsReceive(s.room, ws, total, env.openSocket);
       await s.ctrl.send({ t: "transport", via: "ws" });
       const answer = s.ctrl.recv();
       answer.catch(() => undefined); // only consulted until the first byte arrives

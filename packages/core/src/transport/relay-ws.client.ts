@@ -10,19 +10,20 @@ import { ChunkReader } from "./chunk.reader.ts";
 import { type RoomClient, sleep } from "./mailbox.client.ts";
 import { RELAY_STALL_MS } from "./relay-http.client.ts";
 import { networkError, transferError } from "./transfer.error.ts";
+import type { SocketFactory } from "./transport.env.ts";
 
 const BACKOFF_MS = [500, 1000, 2000, 4000, 8000];
 const OFFSET_BYTES = 8;
 const CLOSE_NORMAL = 1000;
 const CLOSE_ROOM_GONE = 4410;
 
-/** Open the room's WebSocket (Bearer header auth); rejects with NETWORK if it fails before open. */
-export function openWs(room: RoomClient): Promise<WebSocket> {
+/** Open the room's WebSocket via the runtime's factory; rejects with NETWORK if it fails before open. */
+export function openWs(room: RoomClient, open: SocketFactory): Promise<WebSocket> {
   const url = room.url("ws");
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return new Promise((resolve, reject) => {
     if (room.signal.aborted) return reject(networkError("websocket open", room.signal.reason));
-    const ws = new WebSocket(url, { headers: room.auth });
+    const ws = open(url, room.token);
     ws.binaryType = "arraybuffer";
     const stop = () => ws.close();
     const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
@@ -43,13 +44,17 @@ export function openWs(room: RoomClient): Promise<WebSocket> {
 }
 
 /** Reconnect with backoff; a close by room deletion is final. */
-async function reopen(room: RoomClient, closeCode: number): Promise<WebSocket> {
+async function reopen(
+  room: RoomClient,
+  closeCode: number,
+  open: SocketFactory,
+): Promise<WebSocket> {
   if (closeCode === CLOSE_ROOM_GONE) throw networkError("websocket (room closed by the relay)");
   let last: unknown;
   for (const ms of BACKOFF_MS) {
     await sleep(ms, room.signal);
     try {
-      return await openWs(room);
+      return await openWs(room, open);
     } catch (err) {
       last = err;
     }
@@ -69,7 +74,7 @@ function notifier(signal: AbortSignal) {
   signal.addEventListener("abort", poke, { once: true });
   const wait = async (timeoutMs: number, what: string) => {
     if (!dirty) {
-      let timer: Timer | undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = await new Promise<boolean>((r) => {
         wake = () => r(false);
         timer = setTimeout(() => r(true), timeoutMs);
@@ -108,6 +113,7 @@ export async function wsSend(
   first: WebSocket,
   wire: ReadableStream<Uint8Array>,
   total: number,
+  open: SocketFactory,
 ): Promise<void> {
   const reader = new ChunkReader(wire);
   const { poke, wait } = notifier(room.signal);
@@ -137,7 +143,7 @@ export async function wsSend(
   try {
     while (acked < total) {
       if (dropped !== null) {
-        ws = await reopen(room, dropped);
+        ws = await reopen(room, dropped, open);
         dropped = null;
         attach(ws);
         for (const f of unacked) ws.send(f.bytes);
@@ -163,7 +169,7 @@ export async function wsSend(
  * reconnect, or on a gap, it sends a resume ack and drops frames until the sender's rewind arrives.
  * `ready` resolves on the first data and rejects when the socket cannot be recovered.
  */
-export function wsReceive(room: RoomClient, first: WebSocket, total: number) {
+export function wsReceive(room: RoomClient, first: WebSocket, total: number, open: SocketFactory) {
   const { poke, wait } = notifier(room.signal);
   const queue: Uint8Array[] = [];
   let ws = first;
@@ -190,7 +196,7 @@ export function wsReceive(room: RoomClient, first: WebSocket, total: number) {
     poke();
   };
   const recover = (code: number) => {
-    recovering ??= reopen(room, code)
+    recovering ??= reopen(room, code, open)
       .then((next) => {
         ws = next;
         attach(ws);

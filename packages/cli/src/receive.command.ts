@@ -5,7 +5,7 @@ import { CliError, stripControl, stripTerminalControl, usageError } from "./io/e
 import { formatBytes } from "./io/format.view.ts";
 import type { CommandCtx, CommandFlags } from "./io/runtime.types.ts";
 import { createTransferView } from "./io/transfer.view.ts";
-import type { OfferInfo, ReceiveSession } from "./io/transport.port.ts";
+import type { OfferInfo, ReceiveSession } from "./transport/transport.env.ts";
 
 /** Writes received text to stdout; on a terminal control characters are stripped. */
 async function printText(plain: ReadableStream<Uint8Array>, ctx: CommandCtx): Promise<void> {

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import type { TransferError } from "@nguirim/core";
 import { ErrorCode } from "@nguirim/shared";
-import { senderTimeouts, startReceive, startSend } from "../../src/transport/session.service.ts";
+import { senderTimeouts, startReceive, startSend } from "../../src/transport/transport.env.ts";
 import { startRelay, streamOf, withTransport } from "./transport.harness.ts";
 
 const relay = startRelay();

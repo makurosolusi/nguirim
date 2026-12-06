@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { startReceive, startSend } from "../../src/transport/session.service.ts";
+import { startReceive, startSend } from "../../src/transport/transport.env.ts";
 import { startRelay, streamOf, withTransport } from "./transport.harness.ts";
 
 const relay = startRelay();

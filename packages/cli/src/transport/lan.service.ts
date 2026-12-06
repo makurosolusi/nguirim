@@ -9,6 +9,7 @@ import { connect, createServer, type Server, type Socket } from "node:net";
 import { networkInterfaces } from "node:os";
 import {
   concat,
+  type LanHint,
   lanTagR,
   lanTagS,
   networkError,
@@ -25,12 +26,6 @@ const MAX_PENDING_SOCKETS = 32;
 /** A data socket with no traffic this long is dead: destroy it (NETWORK, exit 6). */
 const LAN_IDLE_MS = 30_000;
 const KEEPALIVE_DELAY_MS = 5000;
-
-/** One address the receiver may dial. */
-export interface LanHint {
-  host: string;
-  port: number;
-}
 
 /** Reads exact byte counts from a socket with a deadline; leftovers stay for the next read. */
 class SocketReader {

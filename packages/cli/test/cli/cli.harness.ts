@@ -4,7 +4,7 @@ import type {
   ReceiveSession,
   SendSession,
   Transport,
-} from "../../src/io/transport.port.ts";
+} from "../../src/transport/transport.env.ts";
 
 export const TEST_CODE = "sapi-jambu-kuda";
 
