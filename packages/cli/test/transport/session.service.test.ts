@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { TransferError } from "@nguirim/core";
-import { ErrorCode } from "@nguirim/shared";
+import { ErrorCode, WORDLIST } from "@nguirim/shared";
 import { startReceive, startSend } from "../../src/transport/transport.env.ts";
 import {
   collect,
@@ -52,7 +52,9 @@ describe("session", () => {
       streamOf(Uint8Array.of(1)),
     );
     const [np, w2, w3] = sender.code.split("-") as [string, string, string];
-    const receiving = startReceive({ server: relay.url, code: `${np}-${w3}-${w2}` });
+    // Always a different last word: swapping w2 and w3 is the real code whenever w2 === w3.
+    const wrong3 = WORDLIST.find((w) => w !== w3) as string;
+    const receiving = startReceive({ server: relay.url, code: `${np}-${w2}-${wrong3}` });
     const [s, r] = await Promise.allSettled([sending, receiving]);
     expect(s.status === "rejected" && (s.reason as TransferError).code).toBe(ErrorCode.WRONG_CODE);
     expect(r.status === "rejected" && (r.reason as TransferError).code).toBe(ErrorCode.WRONG_CODE);

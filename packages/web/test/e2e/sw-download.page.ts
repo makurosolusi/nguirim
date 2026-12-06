@@ -6,7 +6,8 @@ import { registerAppServiceWorker } from "../../src/app/lifecycle.service.ts";
 const w = window as unknown as Record<string, unknown>;
 
 w.__ready = async () => {
-  await registerAppServiceWorker();
+  // The app's own main.ts may already have registered (a second register would re-create the Trusted Types policy).
+  if (!(await navigator.serviceWorker.getRegistration())) await registerAppServiceWorker();
   await navigator.serviceWorker.ready;
   if (!navigator.serviceWorker.controller) {
     await new Promise((ok) =>
