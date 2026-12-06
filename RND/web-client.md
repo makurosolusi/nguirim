@@ -1,6 +1,6 @@
 # nguirim web client — concept (draft v0.1, next version)
 
-Date: 2026-12-06 · Status: under discussion, not approved for implementation.
+Date: 2026-12-06 · Status: implemented, see `PLAN/web-client-plan.md`.
 Builds on: `RND/concept.md`, `PLAN/v1-plan.md` (protocol §2), `docs/protocol.md`.
 
 ## Goal

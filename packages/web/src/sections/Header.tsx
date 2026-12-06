@@ -6,6 +6,7 @@ const links = [
   { href: "#features", label: "Features" },
   { href: "#commands", label: "Commands" },
   { href: "#faq", label: "FAQ" },
+  { href: "/app/", label: "Use in browser" },
 ];
 
 /** GitHub mark (inline; lucide has no brand icons). */

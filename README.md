@@ -63,6 +63,17 @@ nguirim sapi-jambu-kuda -c            # text goes to the clipboard
 - Received text printed to a terminal has control characters removed; redirected output is written unchanged.
 - Code from the sender: it is valid for 10 minutes until the receiver joins, and works once.
 
+### Use in the browser
+
+Open `/app/` on the relay (for the default relay: https://nguirim.malikkurosaki.com/app/). No install, no login.
+
+- **Send:** drop or pick files and folders, or paste or type text. The page shows the code, a link and a QR code. Keep the tab open until the transfer ends.
+- **Receive:** open the link, or type the code, then tap **Receive**. For files, tap **Save** on the offer. Text needs one tap and shows on the page with a Copy button. Opening a link joins nothing until you tap **Receive**.
+- It works with the CLI in both directions.
+- No LAN path in the browser: transfers go through the relay.
+- Chromium browsers save straight to disk. Other browsers download through a service worker. Without one, the file is built in memory, and offers over 200 MB are refused with "use Chrome or the CLI". Several files or a folder arrive as a `.zip`.
+- Needs Safari 17.4, Chrome 116 or Firefox 124 or newer. Firefox and Safari are tested by hand only; automated tests run in Chrome.
+
 ### Relay server
 
 Order of precedence: `-s`, the `NGUIRIM_SERVER` environment variable, the config file, then the default `https://nguirim.malikkurosaki.com`.
@@ -135,6 +146,8 @@ All settings are optional environment variables:
 
 Behind a Cloudflare Tunnel, run `cloudflared` on the same host: the relay trusts `CF-Connecting-IP` when the connection comes from loopback, so rate limits apply per visitor. If the proxy is on another host, set `TRUST_CF_HEADER=1` and make sure only the proxy can reach the relay. WebSocket and long-polling must be allowed through the proxy.
 
+**Cloudflare settings.** If the relay is behind Cloudflare, turn off **Rocket Loader**, **Email Obfuscation**, **Zaraz** and **Auto Minify**. They inject scripts or rewrite pages, and the strict Content-Security-Policy on `/app/` blocks that, so the web client breaks. Keep WebSockets enabled.
+
 The relay sees only ciphertext and the three-word room name. See [docs/protocol.md](docs/protocol.md) for the wire format.
 
 ## Security
@@ -143,6 +156,7 @@ The relay sees only ciphertext and the three-word room name. See [docs/protocol.
 - A code is three words from a 309-word list: the first word names the room on the relay, the other two are the password (about 16.5 bits). That is weak on its own, so a code allows exactly one guess: a wrong guess cancels the transfer and deletes the room, and a second join is refused. The sender sees "Someone tried a wrong code" and has to send again.
 - Share the code over a channel you trust. Anyone who gets it first can receive the file.
 - On the LAN the sender listens on a random TCP port, and the receiver proves it knows the key before any data flows. Your OS firewall may ask whether to allow `nguirim`; allow it for the fastest path. If you decline, the transfer goes through the relay.
+- The web client is only as trustworthy as the JavaScript the relay serves: a malicious relay could serve code that reads your files or code. The CLI is a signed binary; use it if you don't want to trust the relay's page, or self-host the relay.
 - Releases are signed with minisign; the public key is in [keys/nguirim.pub](keys/nguirim.pub).
 
 ## Build from source
