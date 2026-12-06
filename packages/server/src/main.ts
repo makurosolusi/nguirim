@@ -1,8 +1,10 @@
 import { join } from "node:path";
 import { createApp, serveOptions } from "./app.route.ts";
 import { loadConfig } from "./server.config.ts";
+import { StatsStore } from "./stats.store.ts";
 import { type AssetLookup, diskAssets, embeddedAssets } from "./web.route.ts";
 
+const STATS_FLUSH_MS = 30_000;
 const WEB_DIST = join(import.meta.dir, "..", "..", "web", "dist");
 /** Directory the build embeds the landing page under (`--asset=web`, scripts/build-binary.ts). */
 const EMBEDDED_WEB_DIR = "web";
@@ -24,8 +26,16 @@ function loadAssets(): AssetLookup {
 
 if (import.meta.main) {
   const config = loadConfig();
-  const { app, startSweeper } = createApp({ config, assets: loadAssets() });
+  const stats = new StatsStore(Date.now, config.statsFile);
+  const { app, startSweeper } = createApp({ config, assets: loadAssets(), stats });
   startSweeper();
+  setInterval(() => stats.flush(), STATS_FLUSH_MS).unref();
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => {
+      stats.flush();
+      process.exit(0);
+    });
+  }
   app.listen(serveOptions(config));
   console.log(`nguirim relay listening on http://${config.host}:${app.server?.port}`);
 }

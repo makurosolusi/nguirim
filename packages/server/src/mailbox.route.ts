@@ -4,7 +4,7 @@ import { ApiError, parseIndex, readCapped } from "./api.http.ts";
 import type { AppContext } from "./app.route.ts";
 
 /** POST and GET /v1/rooms/:np/mailbox (GET long-polls up to MAILBOX_POLL_S). */
-export function mailboxRoutes({ config, store }: AppContext) {
+export function mailboxRoutes({ config, store, stats }: AppContext) {
   return new Elysia({ prefix: "/v1/rooms/:np/mailbox" })
     .post("", async ({ request, params }) => {
       const { room, side } = store.authenticate(params.np, request.headers.get("authorization"));
@@ -17,6 +17,14 @@ export function mailboxRoutes({ config, store }: AppContext) {
       }
       if (typeof msg !== "object" || msg === null || Array.isArray(msg)) {
         throw new ApiError(ErrorCode.BAD_REQUEST, "The message must be a JSON object.");
+      }
+      if (
+        (msg as { t?: unknown; code?: unknown }).t === "abort" &&
+        (msg as { code?: unknown }).code === ErrorCode.WRONG_CODE &&
+        !room.wrongCodeSeen
+      ) {
+        room.wrongCodeSeen = true;
+        stats.wrongCode();
       }
       if (!room.mailbox.post(side, msg)) {
         throw new ApiError(ErrorCode.TOO_LARGE, "The mailbox is full — start a new transfer.");

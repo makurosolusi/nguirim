@@ -5,6 +5,7 @@ import { Mailbox } from "./mailbox.service.ts";
 import type { Clock } from "./ratelimit.service.ts";
 import { ChunkBuffer, RelayBudget } from "./relay-buffer.service.ts";
 import type { ServerConfig } from "./server.config.ts";
+import { StatsStore } from "./stats.store.ts";
 
 const TOKEN_BYTES = 32;
 const WS_CLOSE_ROOM_GONE = 4410;
@@ -34,6 +35,10 @@ export interface Room {
   mailbox: Mailbox;
   relay: ChunkBuffer;
   pipe: PipeState;
+  /** A DELETE already settled this room's stats (once per room). */
+  reported: boolean;
+  /** A plain WRONG_CODE abort was already counted for this room. */
+  wrongCodeSeen: boolean;
 }
 
 function newToken(): string {
@@ -54,6 +59,7 @@ export class RoomStore {
   constructor(
     private cfg: ServerConfig,
     private now: Clock = Date.now,
+    private stats: StatsStore = new StatsStore(now),
   ) {
     this.budget = new RelayBudget(cfg.relayBufferBudgetBytes);
   }
@@ -89,6 +95,8 @@ export class RoomStore {
         queue: { s: [], r: [] },
         queuedBytes: { s: 0, r: 0 },
       },
+      reported: false,
+      wrongCodeSeen: false,
     });
     return { nameplate, token, expiresAt: t + this.cfg.pairingTtlS * 1000 };
   }
@@ -146,7 +154,7 @@ export class RoomStore {
   /** Removes every expired room. */
   sweep(): void {
     for (const room of [...this.rooms.values()]) {
-      if (this.isExpired(room)) this.remove(room.nameplate);
+      if (this.isExpired(room)) this.expire(room);
     }
   }
 
@@ -170,13 +178,19 @@ export class RoomStore {
         "No room with that code — check it and try again.",
       );
     if (this.isExpired(room)) {
-      this.remove(room.nameplate);
+      this.expire(room);
       throw new ApiError(
         ErrorCode.ROOM_EXPIRED,
         "Code expired — ask the sender to run send again.",
       );
     }
     return room;
+  }
+
+  /** Removes an expired room; one that was joined but never reported counts as a failed transfer. */
+  private expire(room: Room): void {
+    if (room.tokens.r && !room.reported && !room.wrongCodeSeen) this.stats.transferFailed();
+    this.remove(room.nameplate);
   }
 
   private isExpired(room: Room): boolean {

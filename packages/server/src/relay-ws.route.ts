@@ -26,7 +26,7 @@ function toFrame(message: unknown): PipeFrame {
 }
 
 /** GET /v1/rooms/:np/ws: forwards sender frames to the receiver and receiver frames to the sender. */
-export function relayWsRoutes({ store }: AppContext) {
+export function relayWsRoutes({ store, stats }: AppContext) {
   const conns = new WeakMap<PipeSocket, Conn>();
 
   const forward = (conn: Conn, ws: PipeSocket, frame: PipeFrame) => {
@@ -37,6 +37,7 @@ export function relayWsRoutes({ store }: AppContext) {
     if (peer) {
       if (peer.getBufferedAmount() + size > WS_SERVER_CAP) return overflow(conn, ws);
       peer.send(frame);
+      stats.relayed(size);
       return;
     }
     if (pipe.queuedBytes[to] + size > WS_SERVER_CAP || !store.reserve(size)) {
@@ -44,6 +45,7 @@ export function relayWsRoutes({ store }: AppContext) {
     }
     pipe.queue[to].push(frame);
     pipe.queuedBytes[to] += size;
+    stats.relayed(size);
   };
 
   const overflow = (conn: Conn, ws: PipeSocket) => {

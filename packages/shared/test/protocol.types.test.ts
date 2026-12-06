@@ -4,6 +4,8 @@ import {
   ErrorCode,
   HEADER_SIZE,
   RECORD_SIZE,
+  REPORT_MAX_BYTES,
+  REPORT_MAX_DURATION_MS,
   WS_ACK_WINDOW,
   WS_SERVER_CAP,
 } from "../src/index.ts";
@@ -22,6 +24,11 @@ describe("protocol", () => {
     expect(ERROR_INFO.INTEGRITY.exit).toBe(4);
     expect(ERROR_INFO.REJECTED.exit).toBe(5);
     expect(ERROR_INFO.UNSAFE_ARCHIVE.exit).toBe(7);
+  });
+
+  test("sender report bounds are 1 TiB and 7 days", () => {
+    expect(REPORT_MAX_BYTES).toBe(1024 ** 4);
+    expect(REPORT_MAX_DURATION_MS).toBe(604_800_000);
   });
 
   test("size constants match the spec", () => {

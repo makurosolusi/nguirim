@@ -117,20 +117,21 @@ Then point clients at it: `nguirim -s http://host:8080 send file` or `export NGU
 
 All settings are optional environment variables:
 
-| Variable                    | Default      | Meaning                                                                                        |
-| --------------------------- | ------------ | ---------------------------------------------------------------------------------------------- |
-| `PORT`                      | `8080`       | Listen port                                                                                    |
-| `HOST`                      | `0.0.0.0`    | Listen address                                                                                 |
-| `PAIRING_TTL_S`             | `600`        | Seconds a code stays valid until the receiver joins                                            |
-| `ROOM_IDLE_TTL_S`           | `120`        | Seconds before an idle room (no requests, no open WebSocket) is dropped                        |
-| `MAILBOX_POLL_S`            | `25`         | Long-poll length. Keep it below the fixed 30 s connection idle timeout                         |
-| `MAX_TRANSFER_BYTES`        | `2147483648` | Largest transfer the HTTP fallback accepts. Clients stop at 2 GiB, so raising it has no effect |
-| `ROOM_BUFFER_CHUNKS`        | `4`          | 4 MiB chunks buffered per room in the HTTP fallback                                            |
-| `RELAY_BUFFER_BUDGET_BYTES` | `268435456`  | Total memory for relay buffers across all rooms (256 MiB)                                      |
-| `RATE_CREATE_PER_MIN`       | `60`         | Room creations per minute per IP (IPv6: per /64)                                               |
-| `RATE_JOIN_PER_MIN`         | `120`        | Joins per minute per IP (IPv6: per /64)                                                        |
-| `TRUST_CF_HEADER`           | off          | `1` trusts `CF-Connecting-IP` from any peer, not only loopback                                 |
-| `ALLOWED_ORIGINS`           | empty        | Comma-separated extra browser origins allowed on `/v1` (same-origin and no-Origin always pass) |
+| Variable                    | Default              | Meaning                                                                                             |
+| --------------------------- | -------------------- | --------------------------------------------------------------------------------------------------- |
+| `PORT`                      | `8080`               | Listen port                                                                                         |
+| `HOST`                      | `0.0.0.0`            | Listen address                                                                                      |
+| `PAIRING_TTL_S`             | `600`                | Seconds a code stays valid until the receiver joins                                                 |
+| `ROOM_IDLE_TTL_S`           | `120`                | Seconds before an idle room (no requests, no open WebSocket) is dropped                             |
+| `MAILBOX_POLL_S`            | `25`                 | Long-poll length. Keep it below the fixed 30 s connection idle timeout                              |
+| `MAX_TRANSFER_BYTES`        | `2147483648`         | Largest transfer the HTTP fallback accepts. Clients stop at 2 GiB, so raising it has no effect      |
+| `ROOM_BUFFER_CHUNKS`        | `4`                  | 4 MiB chunks buffered per room in the HTTP fallback                                                 |
+| `RELAY_BUFFER_BUDGET_BYTES` | `268435456`          | Total memory for relay buffers across all rooms (256 MiB)                                           |
+| `RATE_CREATE_PER_MIN`       | `60`                 | Room creations per minute per IP (IPv6: per /64)                                                    |
+| `RATE_JOIN_PER_MIN`         | `120`                | Joins per minute per IP (IPv6: per /64)                                                             |
+| `TRUST_CF_HEADER`           | off                  | `1` trusts `CF-Connecting-IP` from any peer, not only loopback                                      |
+| `ALLOWED_ORIGINS`           | empty                | Comma-separated extra browser origins allowed on `/v1` (same-origin and no-Origin always pass)      |
+| `STATS_FILE`                | `nguirim-stats.json` | JSON file for the aggregate stats counters (see `GET /v1/stats`); no IPs, codes or names are stored |
 
 Behind a Cloudflare Tunnel, run `cloudflared` on the same host: the relay trusts `CF-Connecting-IP` when the connection comes from loopback, so rate limits apply per visitor. If the proxy is on another host, set `TRUST_CF_HEADER=1` and make sure only the proxy can reach the relay. WebSocket and long-polling must be allowed through the proxy.
 

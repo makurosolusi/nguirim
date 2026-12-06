@@ -31,16 +31,23 @@ export function diskAssets(dir: string) {
   return assets;
 }
 
+/** The slice of Bun's server the page-view hook needs (peer address lookup). */
+type ViewServer = { requestIP(request: Request): { address: string } | null };
+
 /** GET /healthz and the landing page (`GET /*`) served from an asset lookup. */
-export function webRoutes(assets: AssetLookup) {
+export function webRoutes(
+  assets: AssetLookup,
+  onLandingView: (request: Request, server: ViewServer | null) => void = () => undefined,
+) {
   return new Elysia()
     .get("/healthz", () =>
       Response.json({ ok: true }, { headers: { "cache-control": "no-store" } }),
     )
-    .get("/*", ({ path }) => {
+    .get("/*", ({ path, request, server }) => {
       const name = path === "/" ? "index.html" : path.slice(1);
       const asset = name.includes("..") ? undefined : assets(name);
       if (!asset) throw new ApiError(ErrorCode.BAD_REQUEST, "Nothing here.", {}, 404);
+      if (path === "/") onLandingView(request, server);
       return new Response(asset);
     });
 }

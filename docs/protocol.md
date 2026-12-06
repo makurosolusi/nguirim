@@ -182,12 +182,13 @@ All `/v1` responses carry `Cache-Control: no-store`. Errors are `{"error": "<COD
 | ----------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | `POST /v1/rooms`                    | rate limit       | 201 `{nameplate, token, expiresAt}`                                                                          | 429 `RATE_LIMITED`, 503 `ROOMS_FULL`                                                            |
 | `POST /v1/rooms/:np/join`           | rate limit       | 200 `{token}`                                                                                                | 404 `ROOM_NOT_FOUND`, 409 `ROOM_CLAIMED`, 410 `ROOM_EXPIRED`, 429                               |
-| `DELETE /v1/rooms/:np`              | Bearer, either   | 204                                                                                                          | 401, 404, 410                                                                                   |
+| `DELETE /v1/rooms/:np`              | Bearer, either   | 204; optional sender report, see below                                                                       | 401, 404, 410                                                                                   |
 | `POST /v1/rooms/:np/mailbox`        | Bearer, either   | 204; body is a JSON object, up to 64 KiB                                                                     | 400 `BAD_REQUEST`, 413 `TOO_LARGE` (body too big, or 64 messages from this side already queued) |
 | `GET /v1/rooms/:np/mailbox?after=n` | Bearer, either   | 200 `{messages:[{i, msg}]}` (peer's messages with `i > n`, `i` from 1); 204 after `MAILBOX_POLL_S` with none | 404 `ROOM_NOT_FOUND` if the room was closed                                                     |
 | `PUT /v1/rooms/:np/chunks/:i`       | Bearer, sender   | 201 or 200                                                                                                   | 401 (receiver), 413, 429                                                                        |
 | `GET /v1/rooms/:np/chunks/:i`       | Bearer, receiver | 200 or 202                                                                                                   | 401 (sender), 410                                                                               |
 | `GET /v1/rooms/:np/ws`              | Bearer header    | 101, WebSocket pipe                                                                                          | 401, 404, 410                                                                                   |
+| `GET /v1/stats`                     | none             | 200 aggregate counters, `Cache-Control: public, max-age=15`                                                  |                                                                                                 |
 | `GET /healthz`                      | none             | 200 `{"ok":true}`                                                                                            |                                                                                                 |
 | `GET /*`                            | none             | Landing page                                                                                                 | 404 `{"error":"BAD_REQUEST","message":"Nothing here."}`                                         |
 
@@ -197,6 +198,12 @@ Rooms:
 - Unjoined rooms expire `PAIRING_TTL_S` (600 s) after creation. A room with no WebSocket open expires `ROOM_IDLE_TTL_S` (120 s) after its last authenticated request or WebSocket message. Expired rooms are removed within 10 s, and any request for one gets 410.
 - Rate limits are a token bucket per client IP (IPv6 per /64): `RATE_CREATE_PER_MIN` (60) and `RATE_JOIN_PER_MIN` (120). A refusal carries `Retry-After`. The client IP is the TCP peer, or `CF-Connecting-IP` if it is a valid IP and the peer is loopback (or `TRUST_CF_HEADER=1`).
 - Request bodies over 4 MiB + 1 MiB are refused by the server.
+
+Stats (aggregate only; no IP, user agent, code or file name is stored):
+
+- `DELETE /v1/rooms/:np` may carry a JSON report from the **sender**: `{"ok":true,"kind":"files"|"text","via":"lan"|"ws"|"http","bytes":<int>,"durationMs":<int>}` or `{"ok":false}`. `bytes` is the plaintext size (at most 1 TiB), `durationMs` at most 7 days. It is read once per room; an invalid body, a receiver's body or a second report is ignored, and the answer is 204 either way. A body-less delete of a joined room counts as a completed transfer of unknown kind (old clients).
+- Relay bytes are counted by the server as it forwards WebSocket frames and HTTP chunks. Bytes over a LAN never touch the relay, so they are **client-reported** (`via:"lan"`).
+- `GET /v1/stats` returns `{since, uptimeSec, visitors{total,today}, pageViews{total,today}, transfers{total,today,files,text,failed}, transport{lan,ws,http}, bytes{total,today,lan,relay}, speed{avgBps,maxBps}, wrongCodesBlocked, activeRooms}`. Days roll over at UTC midnight. Visitors are unique per day by a salted hash that is never stored; "total" is the sum of daily uniques. Counters persist to `STATS_FILE`, flushed every 30 s and on SIGINT/SIGTERM.
 
 ## 9. Errors and exit codes
 

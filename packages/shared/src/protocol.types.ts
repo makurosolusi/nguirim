@@ -112,3 +112,34 @@ export interface HttpErrorBody {
   error: ErrorCode;
   message: string;
 }
+
+/** Optional JSON body of `DELETE /v1/rooms/:np` from the sender: how the transfer ended. */
+export type SenderReport =
+  | { ok: false }
+  | {
+      ok: true;
+      kind: "files" | "text";
+      via: "lan" | "ws" | "http";
+      /** Plaintext size the sender knows (offer.bytes). */
+      bytes: number;
+      durationMs: number;
+    };
+
+/** Largest `bytes` a sender report may claim (1 TiB). */
+export const REPORT_MAX_BYTES = 2 ** 40;
+/** Longest `durationMs` a sender report may claim (7 days). */
+export const REPORT_MAX_DURATION_MS = 7 * 24 * 3600 * 1000;
+
+/** Body of `GET /v1/stats`: aggregate relay counters, no per-transfer data. */
+export interface StatsResponse {
+  since: string;
+  uptimeSec: number;
+  visitors: { total: number; today: number };
+  pageViews: { total: number; today: number };
+  transfers: { total: number; today: number; files: number; text: number; failed: number };
+  transport: { lan: number; ws: number; http: number };
+  bytes: { total: number; today: number; lan: number; relay: number };
+  speed: { avgBps: number; maxBps: number };
+  wrongCodesBlocked: number;
+  activeRooms: number;
+}

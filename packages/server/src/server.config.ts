@@ -12,6 +12,7 @@ const DEFAULT_PORT = 8080;
 const DEFAULT_HOST = "0.0.0.0";
 const DEFAULT_ROOM_BUFFER_CHUNKS = 4;
 const DEFAULT_RELAY_BUDGET_BYTES = 256 * MiB;
+const DEFAULT_STATS_FILE = "nguirim-stats.json";
 
 /** Runtime settings of the relay; every field comes from an optional env var. */
 export interface ServerConfig {
@@ -29,6 +30,8 @@ export interface ServerConfig {
   rateJoinPerMin: number;
   /** Extra browser origins allowed on /v1 besides the relay's own (exact match, e.g. https://app.example). */
   allowedOrigins: string[];
+  /** JSON file the aggregate stats counters persist to. */
+  statsFile: string;
 }
 
 type Env = Record<string, string | undefined>;
@@ -61,5 +64,6 @@ export function loadConfig(env: Env = process.env): ServerConfig {
       .split(",")
       .map((o) => o.trim().toLowerCase())
       .filter(Boolean),
+    statsFile: env.STATS_FILE || DEFAULT_STATS_FILE,
   };
 }
