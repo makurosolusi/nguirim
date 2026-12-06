@@ -4,12 +4,12 @@ Send files, folders, text, the clipboard or piped output to another computer wit
 
 ```
 $ nguirim send report.pdf
-Code: sapi-jambu-kuda
-On the other device run: nguirim sapi-jambu-kuda
+Code: sapi-kuda-kerbau
+On the other device run: nguirim sapi-kuda-kerbau
 ```
 
 ```
-$ nguirim sapi-jambu-kuda
+$ nguirim sapi-kuda-kerbau
 Saved report.pdf
 ```
 
@@ -40,10 +40,10 @@ echo hello | nguirim send             # piped input, sent as text
 Receive on the other device (any case; spaces instead of dashes work too):
 
 ```sh
-nguirim sapi-jambu-kuda               # files go to the current folder
-nguirim sapi-jambu-kuda -o ~/Downloads
-nguirim sapi-jambu-kuda > out.txt     # text goes to stdout
-nguirim sapi-jambu-kuda -c            # text goes to the clipboard
+nguirim sapi-kuda-kerbau              # files go to the current folder
+nguirim sapi-kuda-kerbau -o ~/Downloads
+nguirim sapi-kuda-kerbau > out.txt    # text goes to stdout
+nguirim sapi-kuda-kerbau -c           # text goes to the clipboard
 ```
 
 | Option                             | Meaning                                                                                |
@@ -153,7 +153,7 @@ The relay sees only ciphertext and the three-word room name. See [docs/protocol.
 ## Security
 
 - The code is the secret. Both sides run [CPace](https://datatracker.ietf.org/doc/draft-irtf-cfrg-cpace/) (ristretto255, SHA-512) on it, then confirm they derived the same key. Data is encrypted with AES-256-GCM in 64 KiB records. The relay, and anyone on the network, sees only ciphertext.
-- A code is three words from a 309-word list: the first word names the room on the relay, the other two are the password (about 16.5 bits). That is weak on its own, so a code allows exactly one guess: a wrong guess cancels the transfer and deletes the room, and a second join is refused. The sender sees "Someone tried a wrong code" and has to send again.
+- A code is three common Indonesian animal names from a 183-word list: the first word names the room on the relay (so a relay holds at most 183 open rooms), the other two are the password (183² ≈ 33,500 combinations, about 15 bits). That is weak on its own, so a code allows exactly one guess: a wrong guess cancels the transfer and deletes the room, and a second join is refused. The sender sees "Someone tried a wrong code" and has to send again.
 - Share the code over a channel you trust. Anyone who gets it first can receive the file.
 - On the LAN the sender listens on a random TCP port, and the receiver proves it knows the key before any data flows. Your OS firewall may ask whether to allow `nguirim`; allow it for the fastest path. If you decline, the transfer goes through the relay.
 - The web client is only as trustworthy as the JavaScript the relay serves: a malicious relay could serve code that reads your files or code. The CLI is a signed binary; use it if you don't want to trust the relay's page, or self-host the relay.

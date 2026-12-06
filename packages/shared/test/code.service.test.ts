@@ -57,43 +57,43 @@ describe("generation", () => {
 });
 
 describe("parseCode", () => {
-  const expected = { nameplate: "sapi", password: "jambu-kuda" };
+  const expected = { nameplate: "sapi", password: "kuda-kerbau" };
 
   test("accepts the canonical form", () => {
-    expect(parseCode("sapi-jambu-kuda")).toEqual(expected);
+    expect(parseCode("sapi-kuda-kerbau")).toEqual(expected);
   });
 
   test("is case-insensitive and trims whitespace", () => {
-    expect(parseCode("  SAPI-Jambu-KUDA \n")).toEqual(expected);
+    expect(parseCode("  SAPI-Kuda-KERBAU \n")).toEqual(expected);
   });
 
   test("accepts dash, space and dot separators, mixed", () => {
-    expect(parseCode("sapi jambu kuda")).toEqual(expected);
-    expect(parseCode("sapi.jambu.kuda")).toEqual(expected);
-    expect(parseCode("sapi  jambu.-kuda")).toEqual(expected);
+    expect(parseCode("sapi kuda kerbau")).toEqual(expected);
+    expect(parseCode("sapi.kuda.kerbau")).toEqual(expected);
+    expect(parseCode("sapi  kuda.-kerbau")).toEqual(expected);
   });
 
   test("accepts underscore and Unicode dashes as separators", () => {
-    expect(parseCode("sapi_jambu_kuda")).toEqual(expected);
-    expect(parseCode("sapi\u2010jambu\u2011kuda")).toEqual(expected);
-    expect(parseCode("sapi\u2013jambu\u2014kuda")).toEqual(expected);
-    expect(parseCode("sapi\u2212jambu\u2015kuda")).toEqual(expected);
+    expect(parseCode("sapi_kuda_kerbau")).toEqual(expected);
+    expect(parseCode("sapi\u2010kuda\u2011kerbau")).toEqual(expected);
+    expect(parseCode("sapi\u2013kuda\u2014kerbau")).toEqual(expected);
+    expect(parseCode("sapi\u2212kuda\u2015kerbau")).toEqual(expected);
   });
 
   test("strips control characters from echoed words", () => {
-    const err = parseError("sapi-qq\u001b[31mqq-kuda");
+    const err = parseError("sapi-qq\u001b[31mqq-kerbau");
     expect(err.message).toBe("Unknown word 'qq[31mqq'");
   });
 
   test("autocorrects a single typo when exactly one word matches", () => {
-    expect(parseCode("sapx-jambu-kuda")).toEqual(expected); // substitution
-    expect(parseCode("sap-jambu-kuda")).toEqual(expected); // deletion
-    expect(parseCode("sapi-jambuu-kuda")).toEqual(expected); // insertion
-    expect(parseCode("sapi-jmbu-kuda")).toEqual(expected); // deletion mid-word
+    expect(parseCode("sapx-kuda-kerbau")).toEqual(expected); // substitution
+    expect(parseCode("sap-kuda-kerbau")).toEqual(expected); // deletion
+    expect(parseCode("sapi-kudaa-kerbau")).toEqual(expected); // insertion
+    expect(parseCode("sapi-kda-kerbau")).toEqual(expected); // deletion mid-word
   });
 
   test("ambiguous typo throws 'did you mean A or B?'", () => {
-    const err = parseError("bapi-jambu-kuda"); // one edit from both sapi and babi
+    const err = parseError("bapi-kuda-kerbau"); // one edit from both sapi and babi
     expect(err.kind).toBe("unknown-word");
     expect(err.message).toMatch(
       /^Unknown word 'bapi' — did you mean (sapi or babi|babi or sapi)\?$/,
@@ -101,16 +101,16 @@ describe("parseCode", () => {
   });
 
   test("typo too far from every word throws a plain unknown-word error", () => {
-    const err = parseError("sapi-qqqqqq-kuda");
+    const err = parseError("sapi-qqqqqq-kerbau");
     expect(err.message).toBe("Unknown word 'qqqqqq'");
   });
 
-  test.each(["", "sapi", "sapi-jambu", "sapi-jambu-kuda-apel", "---", "   "])(
+  test.each(["", "sapi", "sapi-kuda", "sapi-kuda-kerbau-ayam", "---", "   "])(
     "wrong word count %p throws the shape error",
     (input) => {
       const err = parseError(input);
       expect(err.kind).toBe("shape");
-      expect(err.message).toBe("Code must be three words like sapi-jambu-kuda");
+      expect(err.message).toBe("Code must be three words like sapi-kuda-kerbau");
     },
   );
 

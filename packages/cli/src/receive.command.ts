@@ -51,7 +51,7 @@ export async function runReceive(
   flags: CommandFlags,
   ctx: CommandCtx,
 ): Promise<void> {
-  if (words.length === 0) throw usageError("Give the code, like: nguirim sapi-jambu-kuda");
+  if (words.length === 0) throw usageError("Give the code, like: nguirim sapi-kuda-kerbau");
   const { nameplate, password } = parseCode(words.join(" "));
   const view = createTransferView(ctx, flags.quiet);
   try {

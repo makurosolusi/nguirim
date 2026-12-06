@@ -6,7 +6,7 @@ import type {
   Transport,
 } from "../../src/transport/transport.env.ts";
 
-export const TEST_CODE = "sapi-jambu-kuda";
+export const TEST_CODE = "sapi-kuda-kerbau";
 
 /** In-memory sender/receiver pair implementing the transport contract. */
 export function createFakeTransport() {

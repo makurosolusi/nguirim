@@ -4,11 +4,11 @@ Wire contract between the CLI and the relay. Paths are under `/v1`. Binary field
 
 ## 1. Code
 
-`np-w2-w3`, for example `sapi-jambu-kuda`.
+`np-w2-w3`, for example `sapi-kuda-kerbau`.
 
 | Part             | Source                                         | Use                           |
 | ---------------- | ---------------------------------------------- | ----------------------------- |
-| `np` (nameplate) | Relay picks a free word from the 309-word list | Room name in URLs; part of CI |
+| `np` (nameplate) | Relay picks a free word from the 183-word list | Room name in URLs; part of CI |
 | `w2-w3`          | Sender picks two words uniformly at random     | CPace password (PRS)          |
 
 Input is trimmed and lowercased, then split on whitespace, `.`, `_`, `-`, U+2010..U+2015 and U+2212. It must give exactly three words. A word not in the list is replaced only if exactly one list word is within one edit (insert, delete, substitute); otherwise the CLI stops before contacting the relay. The relay matches nameplates case-insensitively.

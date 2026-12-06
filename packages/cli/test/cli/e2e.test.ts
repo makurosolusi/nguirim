@@ -57,7 +57,7 @@ describe("text", () => {
   test("receiver accepts the code as three separate, differently cased words", async () => {
     const { r, fake, recvExit } = await transfer({
       sendArgs: ["send", "-t", "x"],
-      recvArgs: ["SAPI", "jambu", "kuda"],
+      recvArgs: ["SAPI", "kuda", "kerbau"],
     });
     expect(recvExit).toBe(0);
     expect(fake.log.receiveCodes).toEqual([TEST_CODE]);
@@ -270,7 +270,7 @@ describe("quiet and errors", () => {
   test("a wrong word shows the code error and exits 2", async () => {
     const fake = createFakeTransport();
     const { rt, cap } = createTestRuntime(fake.transport);
-    expect(await run(["sapi", "jambu", "qqqqqq"], rt)).toBe(2);
+    expect(await run(["sapi", "kuda", "qqqqqq"], rt)).toBe(2);
     expect(stderrText(cap)).toBe("nguirim: Unknown word 'qqqqqq'\n");
   });
 

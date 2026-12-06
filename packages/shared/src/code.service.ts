@@ -4,7 +4,7 @@ import { WORDLIST } from "./wordlist.data.ts";
 export type RandomU32 = () => number;
 
 const U32_RANGE = 2 ** 32;
-const SHAPE_MESSAGE = "Code must be three words like sapi-jambu-kuda";
+const SHAPE_MESSAGE = "Code must be three words like sapi-kuda-kerbau";
 const WORD_SET: ReadonlySet<string> = new Set(WORDLIST);
 
 const cryptoU32: RandomU32 = () => crypto.getRandomValues(new Uint32Array(1))[0] as number;
@@ -68,7 +68,7 @@ function resolveWord(raw: string): string {
 }
 
 /**
- * Parse user input like "Sapi jambu.kuda" into nameplate and normalized password.
+ * Parse user input like "Sapi kuda.kerbau" into nameplate and normalized password.
  * Words are corrected only when exactly one wordlist entry is within one edit.
  */
 export function parseCode(input: string): { nameplate: string; password: string } {

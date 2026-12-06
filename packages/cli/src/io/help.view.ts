@@ -2,10 +2,10 @@
 export const HELP = `nguirim — send files, folders and text between devices with a three-word code.
 
 Usage:
-  nguirim send <files or folders...>   send files; prints a code like sapi-jambu-kuda
+  nguirim send <files or folders...>   send files; prints a code like sapi-kuda-kerbau
   nguirim send -t "text"               send text (or: echo hi | nguirim send)
   nguirim send -c                      send the clipboard
-  nguirim <code>                       receive, e.g. nguirim sapi-jambu-kuda
+  nguirim <code>                       receive, e.g. nguirim sapi-kuda-kerbau
   nguirim update                       update nguirim
   nguirim config -s <url>              save the server (no -s: show it; --reset: back to default)
 

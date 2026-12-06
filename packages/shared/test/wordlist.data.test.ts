@@ -34,9 +34,30 @@ function levenshtein(a: string, b: string): number {
 }
 
 describe("wordlist", () => {
-  test("has about 300 words", () => {
-    expect(WORDLIST.length).toBeGreaterThanOrEqual(256);
+  test("has 128-400 words (the nameplate pool is the list size)", () => {
+    expect(WORDLIST.length).toBeGreaterThanOrEqual(128);
     expect(WORDLIST.length).toBeLessThanOrEqual(400);
+  });
+
+  test("contains the doc example words", () => {
+    for (const w of ["sapi", "kuda", "kerbau"]) expect(WORDLIST).toContain(w);
+  });
+
+  test("contains no fruit or English words (sample of removed entries)", () => {
+    // test-only: fruits and English loan names dropped when the list became animals-only.
+    const removed = [
+      "jambu",
+      "apel",
+      "mangga",
+      "durian",
+      "lychee",
+      "walnut",
+      "puma",
+      "cheetah",
+      "lynx",
+      "llama",
+    ];
+    for (const w of removed) expect(WORDLIST).not.toContain(w);
   });
 
   test("every word is a single lowercase token of 3-8 letters", () => {

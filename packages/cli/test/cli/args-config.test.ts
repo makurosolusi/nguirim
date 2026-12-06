@@ -7,20 +7,20 @@ import { createFakeTransport, createTestRuntime, stderrText, stdoutText } from "
 
 describe("parseCli", () => {
   test("a bare code (one token or three words) means receive", () => {
-    expect(parseCli(["sapi-jambu-kuda"])).toMatchObject({
+    expect(parseCli(["sapi-kuda-kerbau"])).toMatchObject({
       command: "receive",
-      positionals: ["sapi-jambu-kuda"],
+      positionals: ["sapi-kuda-kerbau"],
     });
-    expect(parseCli(["sapi", "jambu", "kuda"])).toMatchObject({
+    expect(parseCli(["sapi", "kuda", "kerbau"])).toMatchObject({
       command: "receive",
-      positionals: ["sapi", "jambu", "kuda"],
+      positionals: ["sapi", "kuda", "kerbau"],
     });
   });
 
   test("explicit receive and send subcommands", () => {
-    expect(parseCli(["receive", "sapi", "jambu", "kuda"])).toMatchObject({
+    expect(parseCli(["receive", "sapi", "kuda", "kerbau"])).toMatchObject({
       command: "receive",
-      positionals: ["sapi", "jambu", "kuda"],
+      positionals: ["sapi", "kuda", "kerbau"],
     });
     expect(parseCli(["send", "a.txt", "dir"])).toMatchObject({
       command: "send",
