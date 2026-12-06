@@ -3,33 +3,32 @@ import type { TransferEvent } from "@nguirim/core";
 import { createMeter, formatDuration, formatSpeed } from "./transfer.meter.ts";
 import { formatBytes, setProgress, setText } from "./view.ts";
 
-/** Badge label and tooltip per transport rung. */
+/** Badge label and tooltip for the transports a browser can use: it always goes through the relay. */
 export const TRANSPORT = {
-  lan: {
-    label: "Direct · LAN",
-    tip: "Both devices are on the same network: data goes straight across and never leaves it.",
-  },
   ws: {
     label: "Relay · WebSocket",
-    tip: "Different networks: encrypted data streams through the relay, which cannot read it.",
+    tip: "Encrypted data streams through the relay, which cannot read it.",
   },
   http: {
     label: "Relay · HTTP",
-    tip: "WebSockets are blocked here, so encrypted chunks travel as plain HTTP requests.",
+    tip: "WebSockets are blocked here, so encrypted chunks travel as plain HTTP requests through the relay.",
   },
 } as const;
+
+/** Label and tooltip for a core transport; anything but HTTP reads as the WebSocket relay. */
+export const transportInfo = (via: string) => (via === "http" ? TRANSPORT.http : TRANSPORT.ws);
 
 /** One transfer's progress UI; create a fresh one per transfer. */
 export function createProgressView() {
   let meter = createMeter();
-  let via: keyof typeof TRANSPORT | null = null;
+  let route: (typeof TRANSPORT)[keyof typeof TRANSPORT] | null = null;
   return {
     onEvent(e: TransferEvent): void {
       if (e.type === "transport") {
-        via = e.via;
+        route = transportInfo(e.via);
         meter = createMeter();
-        setText("transport", TRANSPORT[e.via].label);
-        setText("transport-tip", TRANSPORT[e.via].tip);
+        setText("transport", route.label);
+        setText("transport-tip", route.tip);
         setProgress(0);
         setText("percent", "0%");
         setText("progress-text", "");
@@ -54,7 +53,7 @@ export function createProgressView() {
       setText(`${prefix}-sum-size`, formatBytes(size));
       setText(`${prefix}-sum-time`, formatDuration(s.ms));
       setText(`${prefix}-sum-speed`, s.speed ? formatSpeed(s.speed) : "—");
-      setText(`${prefix}-sum-route`, via ? TRANSPORT[via].label : "—");
+      setText(`${prefix}-sum-route`, route?.label ?? "—");
     },
   };
 }

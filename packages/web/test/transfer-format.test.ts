@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { codeHint, HINT_EMPTY } from "../src/app/code.hint.ts";
 import { describeFiles, fileKind, summarizeFiles } from "../src/app/files.summary.ts";
+import { TRANSPORT, transportInfo } from "../src/app/progress.view.ts";
 import { createMeter, formatDuration, formatSpeed } from "../src/app/transfer.meter.ts";
 
 test("formatDuration rounds to seconds and switches units", () => {
@@ -75,4 +76,15 @@ test("codeHint guides, confirms, corrects and explains", () => {
   expect(bad.tone).toBe("error");
   expect(bad.text).toContain("'zzzzzz'");
   expect(codeHint("sapi kuda kerbau sapi").tone).toBe("error");
+});
+
+test("transport badge: a browser only ever shows a relay route, never LAN", () => {
+  expect(Object.keys(TRANSPORT).sort()).toEqual(["http", "ws"]);
+  expect(transportInfo("ws")).toBe(TRANSPORT.ws);
+  expect(transportInfo("http")).toBe(TRANSPORT.http);
+  for (const via of ["ws", "http", "lan"]) {
+    const { label, tip } = transportInfo(via);
+    expect(label).toStartWith("Relay");
+    expect(`${label} ${tip}`).not.toMatch(/LAN|direct/i);
+  }
 });
