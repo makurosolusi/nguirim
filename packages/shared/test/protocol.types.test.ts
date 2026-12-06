@@ -18,6 +18,7 @@ describe("protocol", () => {
     expect(ERROR_INFO.ROOM_EXPIRED.http).toBe(410);
     expect(ERROR_INFO.BUFFER_FULL).toEqual({ http: 429, exit: 6 });
     expect(ERROR_INFO.WRONG_CODE).toEqual({ http: null, exit: 3 });
+    expect(ERROR_INFO.FORBIDDEN_ORIGIN).toEqual({ http: 403, exit: 1 });
     expect(ERROR_INFO.INTEGRITY.exit).toBe(4);
     expect(ERROR_INFO.REJECTED.exit).toBe(5);
     expect(ERROR_INFO.UNSAFE_ARCHIVE.exit).toBe(7);

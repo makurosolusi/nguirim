@@ -30,6 +30,7 @@ const MESSAGES: Partial<Record<TransferErrorCode, string>> = {
   [ErrorCode.TOO_LARGE]: "The transfer is larger than the relay allows.",
   [ErrorCode.ROOMS_FULL]: "The relay is busy — try again in a minute.",
   [ErrorCode.RATE_LIMITED]: "The relay is rate limiting you — wait a minute and try again.",
+  [ErrorCode.FORBIDDEN_ORIGIN]: "The relay refused this request because of its Origin header.",
   [ErrorCode.BUFFER_FULL]: "The relay stayed full for too long — try again.",
   [ErrorCode.UNAUTHORIZED]: "The relay refused this session — send again.",
   [ErrorCode.INTERNAL]: "The other side hit an error and stopped — try again.",

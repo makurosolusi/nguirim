@@ -27,6 +27,8 @@ export interface ServerConfig {
   trustCfHeader: boolean;
   rateCreatePerMin: number;
   rateJoinPerMin: number;
+  /** Extra browser origins allowed on /v1 besides the relay's own (exact match, e.g. https://app.example). */
+  allowedOrigins: string[];
 }
 
 type Env = Record<string, string | undefined>;
@@ -55,5 +57,9 @@ export function loadConfig(env: Env = process.env): ServerConfig {
     trustCfHeader: env.TRUST_CF_HEADER === "1",
     rateCreatePerMin: num(env, "RATE_CREATE_PER_MIN", RATE_CREATE_PER_MIN),
     rateJoinPerMin: num(env, "RATE_JOIN_PER_MIN", RATE_JOIN_PER_MIN),
+    allowedOrigins: (env.ALLOWED_ORIGINS ?? "")
+      .split(",")
+      .map((o) => o.trim().toLowerCase())
+      .filter(Boolean),
   };
 }

@@ -89,6 +89,7 @@ describe("error to exit code", () => {
     RATE_LIMITED: 6,
     BUFFER_FULL: 6,
     ROOMS_FULL: 6,
+    FORBIDDEN_ORIGIN: 1,
     WRONG_CODE: 3,
     INTEGRITY: 4,
     REJECTED: 5,

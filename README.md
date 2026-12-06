@@ -130,6 +130,7 @@ All settings are optional environment variables:
 | `RATE_CREATE_PER_MIN`       | `60`         | Room creations per minute per IP (IPv6: per /64)                                               |
 | `RATE_JOIN_PER_MIN`         | `120`        | Joins per minute per IP (IPv6: per /64)                                                        |
 | `TRUST_CF_HEADER`           | off          | `1` trusts `CF-Connecting-IP` from any peer, not only loopback                                 |
+| `ALLOWED_ORIGINS`           | empty        | Comma-separated extra browser origins allowed on `/v1` (same-origin and no-Origin always pass) |
 
 Behind a Cloudflare Tunnel, run `cloudflared` on the same host: the relay trusts `CF-Connecting-IP` when the connection comes from loopback, so rate limits apply per visitor. If the proxy is on another host, set `TRUST_CF_HEADER=1` and make sure only the proxy can reach the relay. WebSocket and long-polling must be allowed through the proxy.
 

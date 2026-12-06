@@ -2,6 +2,7 @@ import { CHUNK_SIZE, ErrorCode, SERVER_IDLE_TIMEOUT_S } from "@nguirim/shared";
 import { Elysia } from "elysia";
 import { ApiError, errorResponse } from "./api.http.ts";
 import { mailboxRoutes } from "./mailbox.route.ts";
+import { originGuard } from "./origin.guard.ts";
 import { type Clock, RateLimiter } from "./ratelimit.service.ts";
 import { relayHttpRoutes } from "./relay-http.route.ts";
 import { relayWsRoutes } from "./relay-ws.route.ts";
@@ -50,6 +51,7 @@ export function createApp({
     limiter: new RateLimiter(now),
   };
   const app = new Elysia()
+    .onRequest(({ request }) => originGuard(request, config.allowedOrigins))
     .onError(({ error, code, request }) => {
       if (error instanceof ApiError) return errorResponse(error);
       if (code === "NOT_FOUND") {

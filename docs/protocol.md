@@ -176,7 +176,7 @@ A `GET` of chunk `i` frees every chunk below `i`. The relay holds at most `ROOM_
 
 ## 8. Endpoints
 
-All `/v1` responses carry `Cache-Control: no-store`. Errors are `{"error": "<CODE>", "message": "<sentence>"}`. "Bearer" means `Authorization: Bearer <token>` from `create` (sender) or `join` (receiver).
+All `/v1` responses carry `Cache-Control: no-store`. Errors are `{"error": "<CODE>", "message": "<sentence>"}`. A `/v1` request (and WebSocket upgrade) carrying an `Origin` header is refused with 403 `FORBIDDEN_ORIGIN` unless the origin equals the relay's own (scheme and host from `X-Forwarded-Proto` / `X-Forwarded-Host` / `Host`) or is listed in `ALLOWED_ORIGINS`; `Origin: null` is refused. Clients that are not browsers send no `Origin` and are unaffected. No CORS headers are sent. "Bearer" means `Authorization: Bearer <token>` from `create` (sender) or `join` (receiver).
 
 | Endpoint                            | Auth             | Success                                                                                                      | Errors                                                                                          |
 | ----------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
@@ -211,6 +211,7 @@ Rooms:
 | `RATE_LIMITED`     | 429  | 6    | Rate limit hit                                                     |
 | `BUFFER_FULL`      | 429  | 6    | Relay buffer full for too long                                     |
 | `ROOMS_FULL`       | 503  | 6    | No free nameplate                                                  |
+| `FORBIDDEN_ORIGIN` | 403  | 1    | Browser `Origin` that is not the relay's own or allowed            |
 | `WRONG_CODE`       | none | 3    | Failed PAKE or confirmation                                        |
 | `INTEGRITY`        | none | 4    | Bad tag, header, sequence or length                                |
 | `REJECTED`         | none | 5    | Receiver declined                                                  |
