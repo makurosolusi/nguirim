@@ -1,6 +1,6 @@
 # nguirim web client — implementation plan (v0.1, 2026-12-06)
 
-Author: architect, saved by manager · Status: draft, awaiting owner answers (end of file).
+Author: architect, saved by manager · Status: approved by owner 2026-12-06 (answers at end of file); not yet implemented.
 Concept + reviews: `RND/web-client.md`. Protocol: `docs/protocol.md`.
 
 Goal: `/app/` sends and receives in the browser with no login, speaking the same protocol, running the
@@ -151,8 +151,9 @@ Real-device checks (owner): iPhone iOS 17.4+/26 (SW download, Blob cap, backgrou
 Web Share, QR, Wake Lock); Android Chrome (save picker vs SW, background send, 1 GB memory); phone ↔ CLI via the tunnel.
 
 ## Questions for the owner
-1. Receiving files takes two taps (**Receive**, then **Save** — the browser needs a fresh tap for the save
-   dialog); text takes one. OK?
-2. Add `playwright` as a dev dependency (Apache-2.0; downloads ~300 MB of browser engines to the user cache)
-   for automated browser tests?
-3. Only if S1 requires it: raise the app budget above 60 KB gzip rather than cut features?
+1. ~~Receiving files takes two taps~~ — **approved by owner 2026-12-06** (Receive, then Save; text one tap).
+2. ~~Add `playwright`~~ — **rejected by owner 2026-12-06.** Browser e2e instead uses the locally installed Google Chrome,
+   driven over the Chrome DevTools Protocol by a small in-repo harness (Bun WebSocket, no dependency, isolated temp profile).
+   Chromium only in automation; Firefox and Safari are checked manually / on real devices. S0 becomes: prove the CDP harness
+   can load a page, click, read the DOM and capture downloads; skipped (not failed) when Chrome is not installed.
+3. ~~Raise the app budget if S1 requires it~~ — **approved by owner 2026-12-06**: up to 80 KB gzip max, rather than cut features.
