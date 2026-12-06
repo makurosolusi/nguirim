@@ -1,6 +1,5 @@
 /** STREAM-style chunked AES-256-GCM for the data stream (PLAN §2.4). */
 
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
 import {
   AEAD_TAG_SIZE,
   HEADER_MAGIC,
@@ -9,14 +8,17 @@ import {
   PROTOCOL_VERSION,
   RECORD_SIZE,
 } from "@nguirim/shared";
-import { concat, u8 } from "./bytes.util.ts";
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { gcmOpen, gcmSeal, importAesKey } from "./aes-gcm.service.ts";
+import { randomBytes } from "./bytes.util.ts";
 import { IntegrityError } from "./integrity.error.ts";
 import { counterNonce } from "./session-keys.service.ts";
 
 const SALT_BYTES = 32;
 const SALT_OFFSET = HEADER_SIZE - SALT_BYTES;
 const MAGIC = new TextEncoder().encode(HEADER_MAGIC);
-const DATA_LABEL = "nguirim/v1/data/s2r";
+const DATA_LABEL = new TextEncoder().encode("nguirim/v1/data/s2r");
 
 const recordCount = (total: number) => Math.max(1, Math.ceil(total / RECORD_SIZE));
 /** Plaintext length of record i out of n. */
@@ -38,7 +40,7 @@ function toSafeLength(v: bigint, what: string): number {
 }
 
 const dataKey = (isk: Uint8Array, salt: Uint8Array) =>
-  new Uint8Array(hkdfSync("sha256", isk, salt, DATA_LABEL, 32));
+  importAesKey(hkdf(sha256, isk, salt, DATA_LABEL, 32));
 
 /** AAD = SHA-256(header) || u64 i || u8 last. */
 function recordAad(headerHash: Uint8Array, i: number, last: boolean): Uint8Array {
@@ -49,8 +51,6 @@ function recordAad(headerHash: Uint8Array, i: number, last: boolean): Uint8Array
   v.setUint8(headerHash.length + 8, last ? 1 : 0);
   return aad;
 }
-
-const sha256 = (b: Uint8Array) => new Uint8Array(createHash("sha256").update(b).digest());
 
 function buildHeader(total: number, salt: Uint8Array): Uint8Array {
   const h = new Uint8Array(HEADER_SIZE);
@@ -86,31 +86,33 @@ function checkHeader(h: Uint8Array, expected: bigint): void {
 export function createSealStream(
   isk: Uint8Array,
   totalPlain: bigint,
-  salt: Uint8Array = u8(randomBytes(SALT_BYTES)),
+  salt: Uint8Array = randomBytes(SALT_BYTES),
 ): TransformStream<Uint8Array, Uint8Array> {
   const total = toSafeLength(totalPlain, "seal totalPlain");
   const n = recordCount(total);
   if (salt.length !== SALT_BYTES) throw new RangeError(`salt must be ${SALT_BYTES} bytes`);
   const header = buildHeader(total, salt);
-  const key = dataKey(isk, header.subarray(SALT_OFFSET));
   const headerHash = sha256(header);
   const buf = new Uint8Array(RECORD_SIZE);
+  let key: CryptoKey;
   let fill = 0;
   let i = 0;
 
-  const sealRecord = (plain: Uint8Array): Uint8Array => {
-    const c = createCipheriv("aes-256-gcm", key, counterNonce(i));
-    c.setAAD(recordAad(headerHash, i, i === n - 1));
+  // WebCrypto copies `plain` when called, so `buf` may be refilled once the promise settles.
+  const sealRecord = (plain: Uint8Array): Promise<Uint8Array> => {
+    const nonce = counterNonce(i);
+    const aad = recordAad(headerHash, i, i === n - 1);
     i++;
-    return concat(u8(c.update(plain)), u8(c.final()), u8(c.getAuthTag()));
+    return gcmSeal(key, nonce, aad, plain);
   };
 
   return new TransformStream({
-    start(ctl) {
+    async start(ctl) {
+      key = await dataKey(isk, salt);
       ctl.enqueue(header);
-      if (total === 0) ctl.enqueue(sealRecord(new Uint8Array(0)));
+      if (total === 0) ctl.enqueue(await sealRecord(new Uint8Array(0)));
     },
-    transform(chunk, ctl) {
+    async transform(chunk, ctl) {
       let off = 0;
       while (off < chunk.length) {
         if (i >= n) throw new RangeError(`seal: input exceeds totalPlain ${total}`);
@@ -119,7 +121,7 @@ export function createSealStream(
         fill += take;
         off += take;
         if (fill === recordLen(total, i, n)) {
-          ctl.enqueue(sealRecord(buf.subarray(0, fill)));
+          ctl.enqueue(await sealRecord(buf.subarray(0, fill)));
           fill = 0;
         }
       }
@@ -149,26 +151,21 @@ export function createOpenStream(
   const buf = new Uint8Array(RECORD_SIZE + AEAD_TAG_SIZE);
   let fill = 0;
   let i = -1; // -1 = reading the header
-  let key = new Uint8Array(0);
+  let key: CryptoKey;
   let headerHash = new Uint8Array(0);
 
   const frameLen = () => (i < 0 ? HEADER_SIZE : recordLen(total, i, n) + AEAD_TAG_SIZE);
 
-  const openRecord = (frame: Uint8Array): Uint8Array => {
-    const d = createDecipheriv("aes-256-gcm", key, counterNonce(i));
-    d.setAAD(recordAad(headerHash, i, i === n - 1));
-    d.setAuthTag(frame.subarray(frame.length - AEAD_TAG_SIZE));
-    const plain = u8(d.update(frame.subarray(0, frame.length - AEAD_TAG_SIZE)));
+  const openRecord = async (frame: Uint8Array): Promise<Uint8Array> => {
     try {
-      d.final(); // GCM: verifies the tag, yields no further bytes
-      return plain;
+      return await gcmOpen(key, counterNonce(i), recordAad(headerHash, i, i === n - 1), frame);
     } catch (cause) {
       throw new IntegrityError(`stream record ${i}/${n}: authentication failed`, { cause });
     }
   };
 
   return new TransformStream({
-    transform(chunk, ctl) {
+    async transform(chunk, ctl) {
       let off = 0;
       while (off < chunk.length) {
         if (i >= n) throw new IntegrityError(`stream: trailing bytes after record ${n - 1}`);
@@ -181,10 +178,10 @@ export function createOpenStream(
         const frame = buf.subarray(0, fill);
         if (i < 0) {
           checkHeader(frame, expectedPlain);
-          key = dataKey(isk, frame.subarray(SALT_OFFSET));
           headerHash = sha256(frame);
+          key = await dataKey(isk, frame.subarray(SALT_OFFSET));
         } else {
-          const plain = openRecord(frame);
+          const plain = await openRecord(frame);
           if (plain.length) ctl.enqueue(plain);
         }
         i++;

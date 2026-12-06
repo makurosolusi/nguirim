@@ -74,7 +74,12 @@ export interface ReceiveOptions {
  * draining the relay buffer, which it empties at about the rate we filled it. `answerWaitMs`:
  * for accept/reject/transport, matching the pairing TTL.
  */
-export const senderTimeouts = { doneWaitMs: 60_000, answerWaitMs: PAIRING_TTL_S * 1000 };
+export const senderTimeouts = {
+  doneWaitMs: 60_000,
+  answerWaitMs: PAIRING_TTL_S * 1000,
+  /** After a transport failure, how long to wait for the receiver's sealed done{ok:false} reason. */
+  failReasonWaitMs: 2000,
+};
 const MAX_LAN_HINTS = 32;
 const MAX_PORT = 65_535;
 
@@ -165,7 +170,15 @@ export async function startSend(opts: SendOptions) {
           emit({ type: "transport", via: v });
         });
         sending.catch(ignore); // raced below; a done{ok} that wins makes later send errors moot
-        const early = await Promise.race([sending.then(() => null), peer]);
+        const early = await Promise.race([sending.then(() => null), peer]).catch((err) =>
+          // A receiver that stops on purpose (sink failure) closes the transport before its
+          // sealed done{ok:false} arrives; report its reason rather than the broken transport.
+          withTimeout(peer, senderTimeouts.failReasonWaitMs, "waiting for the receiver's reason")
+            .catch(() => null)
+            .then((m) => {
+              throw m?.t === "done" && !m.ok ? peerFailed(m) : err;
+            }),
+        );
         const doneMs = senderTimeouts.doneWaitMs + (Date.now() - streamStart);
         const done = early ?? (await withTimeout(peer, doneMs, "waiting for done", noDone));
         if (done.t !== "done") throw unexpected("send", done, "done");

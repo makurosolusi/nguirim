@@ -3,11 +3,11 @@
  * Function names follow the draft (Appendix A, sections 7-8) so the code can be read side by side with it.
  */
 
-import { createHash, randomBytes } from "node:crypto";
 import { PROTOCOL_NAME } from "@nguirim/shared";
 import { ristretto255, ristretto255_hasher } from "@noble/curves/ed25519.js";
 import { bytesToNumberLE } from "@noble/curves/utils.js";
-import { concat, u8 } from "./bytes.util.ts";
+import { sha512 } from "@noble/hashes/sha2.js";
+import { concat, randomBytes } from "./bytes.util.ts";
 
 const Point = ristretto255.Point;
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -27,8 +27,6 @@ export type Role = "initiator" | "responder" | "symmetric";
 export class CPaceError extends Error {
   override name = "CPaceError";
 }
-
-const sha512 = (data: Uint8Array): Uint8Array => u8(createHash("sha512").update(data).digest());
 
 /** LEB128 length prefix followed by the data (A.1.1). */
 export function prependLen(data: Uint8Array): Uint8Array {
@@ -76,7 +74,7 @@ export function scalarFromBytes(bytes: Uint8Array): bigint {
 }
 
 /** Fresh random secret scalar. */
-export const sampleScalar = (): bigint => scalarFromBytes(u8(randomBytes(32)));
+export const sampleScalar = (): bigint => scalarFromBytes(randomBytes(32));
 
 /** encode(y * decode(X)); returns the identity encoding when X does not decode (section 8.3). */
 export function scalarMultVfy(y: bigint, X: Uint8Array): Uint8Array {
