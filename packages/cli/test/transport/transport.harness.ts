@@ -20,6 +20,7 @@ export function startRelay(overrides: Partial<ServerConfig> = {}) {
   return {
     url,
     store: made.store,
+    stats: made.stats,
     room: (np: string) => rooms.get(np),
     stop: () => made.app.stop(true),
   };

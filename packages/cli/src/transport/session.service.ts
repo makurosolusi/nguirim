@@ -11,10 +11,17 @@ import {
   type OfferMessage,
   PAIRING_TTL_S,
   parseCode,
+  type SenderReport,
 } from "@nguirim/shared";
 import { IntegrityError } from "../crypto/integrity.error.ts";
 import { createOpenStream, createSealStream, wireBytes } from "../crypto/stream-aead.service.ts";
-import { receiveOverChannel, senderLan, sendOverChannel, withTimeout } from "./channel.service.ts";
+import {
+  receiveOverChannel,
+  senderLan,
+  sendOverChannel,
+  type Via,
+  withTimeout,
+} from "./channel.service.ts";
 import { receiverPake, type Session, senderPake } from "./handshake.service.ts";
 import type { LanHint } from "./lan.service.ts";
 import { createRoom, joinRoom } from "./mailbox.client.ts";
@@ -103,7 +110,7 @@ export async function startSend(opts: SendOptions) {
   const room = await createRoom(opts.server, opts.signal);
   const secret = generateSecretWords();
   const finish = await senderPake(room, secret).catch(async (err) => {
-    await room.remove();
+    await room.remove({ ok: false });
     throw err;
   });
   let started = false;
@@ -114,6 +121,8 @@ export async function startSend(opts: SendOptions) {
       if (started) throw new Error(`transfer() already ran for room ${room.nameplate}`);
       started = true;
       let lan: Awaited<ReturnType<typeof senderLan>> = null;
+      let report: SenderReport = { ok: false };
+      let usedVia = null as Via | null; // set by the transport callback below
       try {
         const { bytes } = offer;
         if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > MAX_TRANSFER_BYTES) {
@@ -142,19 +151,24 @@ export async function startSend(opts: SendOptions) {
             .pipeThrough(progress(offer.bytes, emit))
             .pipeThrough(createSealStream(s.isk, BigInt(offer.bytes)));
         const streamStart = Date.now();
-        const sending = sendOverChannel(s, lan, via, total, wire, (v) =>
-          emit({ type: "transport", via: v }),
-        );
+        const sending = sendOverChannel(s, lan, via, total, wire, (v) => {
+          usedVia = v;
+          emit({ type: "transport", via: v });
+        });
         sending.catch(ignore); // raced below; a done{ok} that wins makes later send errors moot
         const early = await Promise.race([sending.then(() => null), peer]);
         const doneMs = senderTimeouts.doneWaitMs + (Date.now() - streamStart);
         const done = early ?? (await withTimeout(peer, doneMs, "waiting for done", noDone));
         if (done.t !== "done") throw unexpected("send", done, "done");
         if (!done.ok) throw peerFailed(done);
+        if (usedVia) {
+          const durationMs = Date.now() - streamStart;
+          report = { ok: true, kind, via: usedVia, bytes, durationMs };
+        }
       } finally {
         lan?.close();
         room.close();
-        await room.remove();
+        await room.remove(report);
       }
     },
   };

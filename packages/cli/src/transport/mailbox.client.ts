@@ -1,6 +1,11 @@
 /** HTTP client for the relay: rooms, the mailbox long-poll and the shared request helper. */
 
-import { type ErrorCode, type MailboxMessage, REQUEST_TIMEOUT_MS } from "@nguirim/shared";
+import {
+  type ErrorCode,
+  type MailboxMessage,
+  REQUEST_TIMEOUT_MS,
+  type SenderReport,
+} from "@nguirim/shared";
 import {
   isErrorCode,
   networkError,
@@ -153,9 +158,18 @@ export class RoomClient {
     this.stop.abort();
   }
 
-  /** Delete the room; best effort because the relay also expires idle rooms. */
-  async remove(): Promise<boolean> {
-    const init = { method: "DELETE", headers: this.auth };
+  /**
+   * Delete the room; best effort because the relay also expires idle rooms. The sender may attach
+   * a stats report; relays that do not know it ignore the body.
+   */
+  async remove(report?: SenderReport): Promise<boolean> {
+    const init = report
+      ? {
+          method: "DELETE",
+          headers: { ...this.auth, "content-type": "application/json" },
+          body: JSON.stringify(report),
+        }
+      : { method: "DELETE", headers: this.auth };
     const res = await relayFetch(this.url(), init, "delete room").catch(() => null);
     return res?.ok ?? false;
   }
