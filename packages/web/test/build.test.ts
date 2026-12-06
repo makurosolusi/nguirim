@@ -1,36 +1,93 @@
 import { beforeAll, expect, test } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { INSTALL_COMMAND } from "../src/site.ts";
+import {
+  DEFAULT_RELAY,
+  EXAMPLE_CODE,
+  EXAMPLE_RELAY,
+  INSTALL_COMMAND,
+  REPO_URL,
+} from "../src/site.ts";
 
 const web = join(import.meta.dir, "..");
 const dist = join(web, "dist");
-const MAX_JS_GZIP = 100 * 1024;
-const MAX_DIST = 200 * 1024;
+const MAX_JS_GZIP = 25 * 1024;
+const MAX_CSS_GZIP = 30 * 1024;
+const MAX_DIST = 250 * 1024;
+/** The only absolute URLs allowed in the output; none of them is fetched by the page. */
+const ALLOWED_URLS = [REPO_URL, DEFAULT_RELAY, EXAMPLE_RELAY, "http://www.w3.org/2000/svg"];
 
 const files = () => [...new Bun.Glob("**/*").scanSync({ cwd: dist })];
+const read = (f: string) => readFileSync(join(dist, f), "utf8");
+const gzipSize = (exts: string) =>
+  files()
+    .filter((f) => f.endsWith(exts))
+    .reduce((n, f) => n + Bun.gzipSync(new Uint8Array(readFileSync(join(dist, f)))).length, 0);
+let html = "";
 
 beforeAll(async () => {
   const proc = Bun.spawn(["bun", "build.ts"], { cwd: web, stdout: "pipe", stderr: "pipe" });
   expect(await proc.exited).toBe(0);
+  html = read("index.html");
 }, 60_000);
 
-test("index.html is prerendered with install command and the four sections", () => {
-  const html = readFileSync(join(dist, "index.html"), "utf8");
-  expect(html).toContain(INSTALL_COMMAND);
-  for (const h of ["nguirim</h1>", ">Install</h2>", ">How it works</h2>", ">Security</h2>"]) {
-    expect(html).toContain(h);
+test("index.html is prerendered with every section", () => {
+  expect(html).toContain("three words</span>.</h1>");
+  for (const id of ["install", "how", "security", "features", "commands", "faq"]) {
+    expect(html).toContain(`<section id="${id}" aria-labelledby="${id}-title"`);
+    expect(html).toContain(`id="${id}-title"`);
   }
-  expect(html).toContain("sapi-jambu-kuda");
-  expect(html).not.toMatch(/<script[^>]*\ssrc=/);
+  expect(html).toContain(INSTALL_COMMAND);
+  expect(html).toContain(EXAMPLE_CODE);
+  expect(html).toContain(`href="${REPO_URL}"`);
 });
 
-test("JS stays within budget (gzip) and dist is small", () => {
-  const all = files();
-  const js = all
-    .filter((f) => f.endsWith(".js"))
-    .reduce((n, f) => n + Bun.gzipSync(new Uint8Array(readFileSync(join(dist, f)))).length, 0);
-  expect(js).toBeLessThanOrEqual(MAX_JS_GZIP);
-  const total = all.reduce((n, f) => n + statSync(join(dist, f)).size, 0);
+test("interactive islands have their prerendered markup", () => {
+  expect(html).toContain("data-demo");
+  expect(html).toContain("data-replay");
+  expect(html.match(/role="tablist"/g)?.length).toBe(2);
+  expect(html).toContain("data-detect-os");
+  expect(html.match(/<details/g)?.length ?? 0).toBeGreaterThanOrEqual(5);
+  expect(html.match(/data-copy="/g)?.length ?? 0).toBeGreaterThanOrEqual(15);
+});
+
+test("head has social meta, theme colours and an inline favicon", () => {
+  for (const meta of ['property="og:title"', 'name="twitter:card"', 'name="description"']) {
+    expect(html).toContain(meta);
+  }
+  expect(html.match(/name="theme-color"/g)?.length).toBe(2);
+  expect(html).toContain('rel="icon" href="data:image/svg+xml,');
+});
+
+test("one same-origin script, no inline scripts", () => {
+  const scripts = html.match(/<script[^>]*>/g) ?? [];
+  expect(scripts).toHaveLength(1);
+  expect(scripts[0]).toMatch(/type="module"[^>]*src="\/assets\/[^"]+\.js"/);
+  expect(html).not.toMatch(/<script[^>]*>[^<]+<\/script>/);
+});
+
+test("no external URLs or requests in the output", () => {
+  for (const f of files().filter((x) => /\.(html|css|js)$/.test(x))) {
+    // Comments (e.g. the Tailwind licence banner) never trigger a request.
+    const text = read(f).replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const url of text.match(/https?:\/\/[^\s"'<>)`]+/g) ?? []) {
+      expect(
+        ALLOWED_URLS.some((ok) => url.startsWith(ok)),
+        `${f}: ${url}`,
+      ).toBe(true);
+    }
+    expect(text).not.toMatch(/\b(?:src|srcset)="(?:https?:)?\/\//);
+    expect(text).not.toMatch(/<link[^>]+href="(?:https?:)?\/\//);
+    expect(text).not.toMatch(/url\(\s*["']?(?:https?:)?\/\//);
+    expect(text).not.toMatch(/@import\s+["']?(?:url\()?["']?https?:/);
+  }
+});
+
+test("JS and CSS stay within budget (gzip), dist is small", () => {
+  expect(files().filter((f) => f.endsWith(".js"))).toHaveLength(1);
+  expect(files().filter((f) => f.endsWith(".css"))).toHaveLength(1);
+  expect(gzipSize(".js")).toBeLessThanOrEqual(MAX_JS_GZIP);
+  expect(gzipSize(".css")).toBeLessThanOrEqual(MAX_CSS_GZIP);
+  const total = files().reduce((n, f) => n + statSync(join(dist, f)).size, 0);
   expect(total).toBeLessThanOrEqual(MAX_DIST);
 });
