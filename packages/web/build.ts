@@ -1,9 +1,10 @@
-// Prerenders the landing page to static HTML, then lets Vite + Tailwind emit one CSS and one JS file.
+// Prerenders the landing page and /app/ to static HTML; Vite + Tailwind emit hashed JS/CSS, Bun.build emits sw.js.
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { renderToStaticMarkup } from "react-dom/server";
 import { build } from "vite";
+import { AppPage } from "./src/app/AppPage.tsx";
 import { Landing } from "./src/Landing.tsx";
 
 const root = import.meta.dir;
@@ -17,35 +18,58 @@ const title = "nguirim: send files to any device with three words";
 const description =
   "Send files, folders, text or the clipboard between laptop, server and phone with a three-word code. End-to-end encrypted, direct over the LAN, no account.";
 
-// The only script is src/scripts/main.ts; Vite bundles and minifies it into one same-origin file.
-const html = `<!doctype html>
+// Each page has exactly one script; Vite bundles and minifies it into one same-origin file.
+const page = (o: {
+  title: string;
+  description: string;
+  script: string;
+  body: string;
+  bodyClass: string;
+}) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title}</title>
-<meta name="description" content="${description}">
+<title>${o.title}</title>
+<meta name="description" content="${o.description}">
 <meta property="og:type" content="website">
-<meta property="og:title" content="${title}">
-<meta property="og:description" content="${description}">
+<meta property="og:title" content="${o.title}">
+<meta property="og:description" content="${o.description}">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="${title}">
-<meta name="twitter:description" content="${description}">
+<meta name="twitter:title" content="${o.title}">
+<meta name="twitter:description" content="${o.description}">
 <meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0b0d" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:image/svg+xml,${favicon}">
 <link rel="stylesheet" href="/src/styles.css">
-<script type="module" src="/src/scripts/main.ts"></script>
+<script type="module" src="${o.script}"></script>
 </head>
-<body class="bg-bg font-sans text-fg antialiased selection:bg-accent-soft">
-${renderToStaticMarkup(Landing())}
+<body class="${o.bodyClass}">
+${o.body}
 </body>
 </html>
 `;
+const bodyClass = "bg-bg font-sans text-fg antialiased selection:bg-accent-soft";
+const landing = page({
+  title,
+  description,
+  script: "/src/scripts/main.ts",
+  body: renderToStaticMarkup(Landing()),
+  bodyClass,
+});
+const app = page({
+  title: "nguirim: send or receive in your browser",
+  description:
+    "Send or receive files and text with a three-word code, right in the browser. End-to-end encrypted, no account.",
+  script: "/src/app/main.ts",
+  body: renderToStaticMarkup(AppPage()),
+  bodyClass,
+});
 
 rmSync(tmp, { recursive: true, force: true });
-mkdirSync(tmp);
-writeFileSync(join(tmp, "index.html"), html);
+mkdirSync(join(tmp, "app"), { recursive: true });
+writeFileSync(join(tmp, "index.html"), landing);
+writeFileSync(join(tmp, "app", "index.html"), app);
 try {
   await build({
     root,
@@ -55,11 +79,27 @@ try {
     build: {
       outDir: join(root, "dist"),
       emptyOutDir: true,
-      rollupOptions: { input: join(tmp, "index.html") },
+      // Every supported browser has native modulepreload; the polyfill would be a chunk both pages share.
+      modulePreload: { polyfill: false },
+      rollupOptions: { input: [join(tmp, "index.html"), join(tmp, "app", "index.html")] },
     },
   });
+  mkdirSync(join(root, "dist", "app"), { recursive: true });
   renameSync(join(root, "dist", ".build", "index.html"), join(root, "dist", "index.html"));
+  renameSync(
+    join(root, "dist", ".build", "app", "index.html"),
+    join(root, "dist", "app", "index.html"),
+  );
   rmSync(join(root, "dist", ".build"), { recursive: true });
+  // The Service Worker is a separate file at a fixed URL (/app/sw.js, scope /app/): no hash, no chunks.
+  const sw = await Bun.build({
+    entrypoints: [join(root, "src", "app", "sw.ts")],
+    outdir: join(root, "dist", "app"),
+    naming: "sw.js",
+    minify: true,
+    target: "browser",
+  });
+  if (!sw.success) throw new Error(`sw.js build failed: ${sw.logs.join("; ")}`);
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }

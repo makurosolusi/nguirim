@@ -12,7 +12,9 @@ import {
 
 const web = join(import.meta.dir, "..");
 const dist = join(web, "dist");
-const MAX_JS_GZIP = 25 * 1024;
+const MAX_LANDING_JS_GZIP = 25 * 1024;
+const MAX_APP_JS_GZIP = 60 * 1024;
+const MAX_SW_GZIP = 4 * 1024;
 const MAX_CSS_GZIP = 30 * 1024;
 const MAX_DIST = 250 * 1024;
 /** The only absolute URLs allowed in the output; none of them is fetched by the page. */
@@ -25,11 +27,18 @@ const gzipSize = (exts: string) =>
     .filter((f) => f.endsWith(exts))
     .reduce((n, f) => n + Bun.gzipSync(new Uint8Array(readFileSync(join(dist, f)))).length, 0);
 let html = "";
+let appHtml = "";
+
+/** The hashed script files an HTML page loads (script tags and modulepreload links). */
+const scriptsOf = (page: string) =>
+  [...page.matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1] ?? "");
+const gz = (f: string) => Bun.gzipSync(new Uint8Array(readFileSync(join(dist, f)))).length;
 
 beforeAll(async () => {
   const proc = Bun.spawn(["bun", "build.ts"], { cwd: web, stdout: "pipe", stderr: "pipe" });
   expect(await proc.exited).toBe(0);
   html = read("index.html");
+  appHtml = read("app/index.html");
 }, 60_000);
 
 test("index.html is prerendered with every section", () => {
@@ -96,11 +105,52 @@ test("no external URLs or requests in the output", () => {
   }
 });
 
-test("JS and CSS stay within budget (gzip), dist is small", () => {
-  expect(files().filter((f) => f.endsWith(".js"))).toHaveLength(1);
+test("landing and app each load exactly one hashed script, nothing is shared", () => {
+  const landing = scriptsOf(html);
+  const app = scriptsOf(appHtml);
+  expect(landing).toHaveLength(1);
+  expect(app).toHaveLength(1);
+  expect(landing[0]).not.toBe(app[0]);
+  for (const f of [...landing, ...app]) {
+    expect(f).toMatch(/^\/assets\/[\w-]+-[\w-]{8}\.js$/);
+    // A bare `import"./x.js"` would pull in another chunk (and make the pages depend on each other).
+    expect(read(f.slice(1)), f).not.toMatch(/\bimport\s*["'(]/);
+  }
+});
+
+test("app page: prerendered, one external script, no inline script or style", () => {
+  expect(appHtml).toContain('data-view="send-idle"');
+  expect(appHtml).toContain('data-view="receive-error"');
+  expect(appHtml.match(/<script[^>]*>/g) ?? []).toHaveLength(1);
+  expect(appHtml).toMatch(/<script type="module" crossorigin src="\/assets\/[^"]+\.js">/);
+  expect(appHtml).not.toMatch(/<script[^>]*>[^<]+<\/script>/);
+  expect(appHtml).not.toMatch(/<style|\sstyle=|\son[a-z]+=/);
+  expect(html).not.toContain("/src/app/");
+});
+
+test("JS, CSS and sw.js stay within budget (gzip), dist is small", () => {
+  const landing = scriptsOf(html)[0] ?? "";
+  const app = scriptsOf(appHtml)[0] ?? "";
+  expect(gz(landing.slice(1))).toBeLessThanOrEqual(MAX_LANDING_JS_GZIP);
+  expect(gz(app.slice(1))).toBeLessThanOrEqual(MAX_APP_JS_GZIP);
+  expect(gz("app/sw.js")).toBeLessThanOrEqual(MAX_SW_GZIP);
+  // Both pages link the same stylesheet.
   expect(files().filter((f) => f.endsWith(".css"))).toHaveLength(1);
-  expect(gzipSize(".js")).toBeLessThanOrEqual(MAX_JS_GZIP);
   expect(gzipSize(".css")).toBeLessThanOrEqual(MAX_CSS_GZIP);
+  expect(
+    files()
+      .filter((f) => f.endsWith(".js"))
+      .sort(),
+  ).toEqual([landing.slice(1), app.slice(1), "app/sw.js"].sort());
   const total = files().reduce((n, f) => n + statSync(join(dist, f)).size, 0);
   expect(total).toBeLessThanOrEqual(MAX_DIST);
+});
+
+test("sw.js is present at the fixed /app/ path and serves only /app/dl/", () => {
+  const sw = read("app/sw.js");
+  expect(sw).toMatch(/app.{1,2}dl/); // inside a regex literal
+  expect(sw).toContain("skipWaiting");
+  expect(sw).toContain("claim");
+  expect(sw).not.toMatch(/\bcaches\b/);
+  expect(files()).not.toContain("sw.js");
 });
