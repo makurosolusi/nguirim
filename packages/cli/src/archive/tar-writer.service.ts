@@ -1,24 +1,25 @@
 import { constants, type FileHandle, lstat, open, readdir } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
+import {
+  ArchiveError,
+  BLOCK,
+  entryHeaders,
+  MODE_DIR,
+  MODE_EXEC,
+  MODE_FILE,
+  PathCollisionTracker,
+  padTo,
+  type TarEntryMeta,
+  tarBytes,
+  validateEntryPath,
+} from "@nguirim/core";
 import { ErrorCode } from "@nguirim/shared";
-import { ArchiveError } from "./archive.error.ts";
-import { PathCollisionTracker, validateEntryPath } from "./extract-policy.service.ts";
-import { BLOCK, headerChecksum, padTo, writeOctal } from "./tar-format.constants.ts";
 
 const READ_CHUNK = 64 * 1024;
-const MODE_FILE = 0o644;
-const MODE_DIR = 0o755;
-const MODE_EXEC = 0o755;
-const USTAR_NAME_MAX = 100;
 
-/** One planned tar member; `archivePath` has no trailing slash. */
-export interface PlanEntry {
-  archivePath: string;
+/** One planned tar member read from `abs`. */
+export interface PlanEntry extends TarEntryMeta {
   abs: string;
-  kind: "file" | "dir";
-  size: number;
-  mtimeMs: number;
-  mode: number;
 }
 
 /** Ordered members plus the exact byte length of the resulting tar stream. */
@@ -26,57 +27,6 @@ export interface TarPlan {
   entries: PlanEntry[];
   totalBytes: number;
 }
-
-const enc = new TextEncoder();
-const NON_ASCII = /[^ -~]/;
-
-function paxRecord(path: string): Uint8Array {
-  const body = ` path=${path}\n`;
-  const base = enc.encode(body).length;
-  const len = base + String(base + String(base).length).length;
-  return enc.encode(`${len}${body}`);
-}
-
-function header(
-  name: string,
-  type: string,
-  size: number,
-  mode: number,
-  mtimeMs: number,
-): Uint8Array {
-  const h = new Uint8Array(BLOCK);
-  h.set(enc.encode(name).subarray(0, USTAR_NAME_MAX), 0);
-  writeOctal(h, 100, 8, mode);
-  writeOctal(h, 108, 8, 0);
-  writeOctal(h, 116, 8, 0);
-  writeOctal(h, 124, 12, size);
-  writeOctal(h, 136, 12, Math.max(0, Math.floor(mtimeMs / 1000)));
-  h[156] = type.charCodeAt(0);
-  h.set(enc.encode("ustar\u000000"), 257);
-  writeOctal(h, 148, 7, headerChecksum(h));
-  h[155] = 0x20;
-  return h;
-}
-
-function entryHeaders(e: PlanEntry): Uint8Array[] {
-  const isDir = e.kind === "dir";
-  let name = isDir ? `${e.archivePath}/` : e.archivePath;
-  const out: Uint8Array[] = [];
-  if (NON_ASCII.test(name) || enc.encode(name).length > USTAR_NAME_MAX) {
-    const rec = paxRecord(e.archivePath);
-    // The ustar name is only a stand-in for old readers; the PAX path is authoritative.
-    name = e.archivePath.replace(/[^ -~]/g, "_").slice(0, USTAR_NAME_MAX - 1) + (isDir ? "/" : "");
-    out.push(header("PaxHeader", "x", rec.length, MODE_FILE, e.mtimeMs));
-    const padded = new Uint8Array(rec.length + padTo(rec.length));
-    padded.set(rec);
-    out.push(padded);
-  }
-  out.push(header(name, isDir ? "5" : "0", e.size, e.mode, e.mtimeMs));
-  return out;
-}
-
-const entryBytes = (e: PlanEntry): number =>
-  entryHeaders(e).reduce((n, b) => n + b.length, 0) + e.size + padTo(e.size);
 
 /**
  * Walks the inputs and plans a ustar+PAX tar. Symlinks and special files are rejected
@@ -129,7 +79,7 @@ export async function planTar(paths: string[]): Promise<TarPlan> {
   };
 
   for (const p of paths) await visit(resolve(p), basename(resolve(p)));
-  return { entries, totalBytes: entries.reduce((n, e) => n + entryBytes(e), 2 * BLOCK) };
+  return { entries, totalBytes: tarBytes(entries) };
 }
 
 function assertUnchanged(e: PlanEntry, st: { size: number; mtimeMs: number }): void {

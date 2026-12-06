@@ -13,7 +13,11 @@
     "packages/cli": {
       "name": "@nguirim/cli",
       "version": "0.1.0",
+      "bin": {
+        "nguirim": "src/main.ts",
+      },
       "dependencies": {
+        "@nguirim/core": "workspace:*",
         "@nguirim/shared": "workspace:*",
         "@noble/curves": "2.4.0",
       },

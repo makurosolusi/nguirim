@@ -11,7 +11,7 @@ import {
   channelId,
   cpaceStart,
   scalarFromBytes,
-} from "../../cli/src/crypto/cpace.service.ts";
+} from "../src/crypto/cpace.service.ts";
 import {
   confirmMac,
   deriveSessionKeys,
@@ -19,8 +19,8 @@ import {
   lanTagS,
   openControl,
   sealControl,
-} from "../../cli/src/crypto/session-keys.service.ts";
-import { createOpenStream, createSealStream } from "../../cli/src/crypto/stream-aead.service.ts";
+} from "../src/crypto/session-keys.service.ts";
+import { createOpenStream, createSealStream } from "../src/crypto/stream-aead.service.ts";
 import G from "./fixtures/golden.json";
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");

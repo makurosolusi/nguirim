@@ -1,6 +1,20 @@
 /** Public transfer API: code → PAKE → offer → transport → streamed, verified bytes (PLAN §2.2). */
 
 import {
+  createOpenStream,
+  createRoom,
+  createSealStream,
+  IntegrityError,
+  isErrorCode,
+  joinRoom,
+  receiverPake,
+  type Session,
+  senderPake,
+  TransferError,
+  transferError,
+  wireBytes,
+} from "@nguirim/core";
+import {
   CodeError,
   type ControlMessage,
   type DoneMessage,
@@ -13,8 +27,6 @@ import {
   parseCode,
   type SenderReport,
 } from "@nguirim/shared";
-import { IntegrityError } from "../crypto/integrity.error.ts";
-import { createOpenStream, createSealStream, wireBytes } from "../crypto/stream-aead.service.ts";
 import {
   receiveOverChannel,
   senderLan,
@@ -22,10 +34,7 @@ import {
   type Via,
   withTimeout,
 } from "./channel.service.ts";
-import { receiverPake, type Session, senderPake } from "./handshake.service.ts";
 import type { LanHint } from "./lan.service.ts";
-import { createRoom, joinRoom } from "./mailbox.client.ts";
-import { isErrorCode, TransferError, transferError } from "./transfer.error.ts";
 
 /** Progress and state changes reported to the CLI. */
 export type TransferEvent =

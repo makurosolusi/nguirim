@@ -45,7 +45,7 @@ describe("sender stats report", () => {
       },
     });
     try {
-      const { RoomClient } = await import("../../src/transport/mailbox.client.ts");
+      const { RoomClient } = await import("@nguirim/core");
       const room = new RoomClient(new URL(`http://127.0.0.1:${old.port}`), "x", "t", "send");
       const ok = await room.remove({ ok: false });
       expect(ok).toBe(false);

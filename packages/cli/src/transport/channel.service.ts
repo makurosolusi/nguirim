@@ -8,13 +8,20 @@
  * LAN but keeps the normal WS → HTTP fallback.
  */
 
+import {
+  httpReceive,
+  httpSend,
+  networkError,
+  openWs,
+  RELAY_STALL_MS,
+  type Session,
+  sleep,
+  transferError,
+  wsReceive,
+  wsSend,
+} from "@nguirim/core";
 import { ErrorCode, LAN_HANDSHAKE_MS, type TransportMessage } from "@nguirim/shared";
-import type { Session } from "./handshake.service.ts";
 import { dialLan, type LanHint, lanReceive, lanSend, listenLan } from "./lan.service.ts";
-import { sleep } from "./mailbox.client.ts";
-import { httpReceive, httpSend, RELAY_STALL_MS } from "./relay-http.client.ts";
-import { openWs, wsReceive, wsSend } from "./relay-ws.client.ts";
-import { networkError, transferError } from "./transfer.error.ts";
 
 /** A data transport. */
 export type Via = TransportMessage["via"];
