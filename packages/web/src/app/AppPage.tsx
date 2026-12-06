@@ -91,6 +91,9 @@ function SendScreens() {
       </View>
       <View id="send-creating" title="Creating your code">
         <Text k="creating" className="text-muted" />
+        <Button action="cancel" ghost>
+          Cancel
+        </Button>
       </View>
       <View id="send-waiting" title="Share this code">
         <output data-text="code" className="block font-mono text-3xl font-bold break-words" />
@@ -113,6 +116,9 @@ function SendScreens() {
       </View>
       <View id="send-connected" title="Connected">
         <Text k="connected" className="text-muted" />
+        <Button action="cancel" ghost>
+          Cancel
+        </Button>
       </View>
       <View id="send-sending" title="Sending">
         <ProgressBlock />
@@ -170,9 +176,9 @@ function ReceiveScreens() {
       </View>
       <View id="receive-joining" title="Joining">
         <Text k="joining" className="text-muted" />
-      </View>
-      <View id="receive-verifying" title="Checking the code">
-        <Text k="verifying" className="text-muted" />
+        <Button action="cancel" ghost>
+          Cancel
+        </Button>
       </View>
       <View id="receive-text" title="Text received">
         <pre

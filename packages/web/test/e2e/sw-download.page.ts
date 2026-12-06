@@ -1,13 +1,12 @@
-// Test-only page script (bundled by the e2e test): registers the real sw.js and drives openDownload.
+// Test-only page script (bundled by the e2e test): waits for the app's real sw.js and drives openDownload.
 
 import { browserEnv, openDownload } from "../../src/app/download.service.ts";
-import { registerAppServiceWorker } from "../../src/app/lifecycle.service.ts";
 
 const w = window as unknown as Record<string, unknown>;
 
 w.__ready = async () => {
-  // The app's own main.ts may already have registered (a second register would re-create the Trusted Types policy).
-  if (!(await navigator.serviceWorker.getRegistration())) await registerAppServiceWorker();
+  // main.ts registers the SW on every /app/ load; registering again here could race it and create
+  // the "nguirim-sw" Trusted Types policy twice, which the CSP refuses.
   await navigator.serviceWorker.ready;
   if (!navigator.serviceWorker.controller) {
     await new Promise((ok) =>

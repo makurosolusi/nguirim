@@ -11,7 +11,6 @@ export const VIEW_STATES = [
   "send-error",
   "receive-idle",
   "receive-joining",
-  "receive-verifying",
   "receive-text",
   "receive-offer",
   "receive-receiving",
@@ -66,4 +65,13 @@ export function setProgress(fraction: number | null, root: ViewRoot = document):
     if (fraction === null) n.removeAttribute?.("value");
     else n.value = Math.min(1, Math.max(0, fraction));
   }
+}
+
+const UNITS = ["B", "KB", "MB", "GB", "TB"];
+/** "1.2 MB", same units as the CLI (kept here: importing the landing's formatter splits a shared chunk). */
+export function formatBytes(n: number): string {
+  let v = n;
+  let i = 0;
+  for (; v >= 1024 && i < UNITS.length - 1; i++) v /= 1024;
+  return `${i === 0 ? Math.round(v) : v.toFixed(1)} ${UNITS[i]}`;
 }

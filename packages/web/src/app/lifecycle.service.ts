@@ -1,4 +1,4 @@
-// Keep a transfer alive: Wake Lock while it runs, a keepalive DELETE when the tab goes away.
+// Keep a transfer alive: Wake Lock while it runs; registration of the app Service Worker.
 
 interface Lock {
   release(): Promise<void>;
@@ -8,8 +8,6 @@ export interface LifecycleEnv {
   requestWakeLock?: () => Promise<Lock>;
   isVisible(): boolean;
   onVisibilityChange(fn: () => void): () => void;
-  onPageHide(fn: () => void): () => void;
-  fetch(url: string, init?: RequestInit): Promise<Response>;
 }
 
 /** The real browser environment. */
@@ -22,11 +20,6 @@ export function lifecycleEnv(): LifecycleEnv {
       document.addEventListener("visibilitychange", fn);
       return () => document.removeEventListener("visibilitychange", fn);
     },
-    onPageHide(fn) {
-      addEventListener("pagehide", fn);
-      return () => removeEventListener("pagehide", fn);
-    },
-    fetch: (url, init) => fetch(url, init),
   };
 }
 
@@ -63,51 +56,6 @@ export function holdWakeLock(env: LifecycleEnv = lifecycleEnv()): () => void {
   };
 }
 
-/**
- * On pagehide send a keepalive DELETE to `url` with the room `token`, so an abandoned room closes at
- * once. Returns a function that removes the hook (call it when the transfer finishes).
- */
-export function deleteRoomOnLeave(
-  url: string,
-  token: string,
-  env: LifecycleEnv = lifecycleEnv(),
-): () => void {
-  return env.onPageHide(() => {
-    env
-      .fetch(url, {
-        method: "DELETE",
-        headers: { authorization: `Bearer ${token}` },
-        keepalive: true,
-      })
-      .catch(() => {
-        // The page is already unloading; nobody is left to tell, and the room expires on its own.
-      });
-  });
-}
-
-/** How long a resume check waits for an answer before assuming the room is still there. */
-export const RESUME_CHECK_TIMEOUT_MS = 1500;
-
-/**
- * After the tab becomes visible again: ask the relay (a cheap authenticated GET, e.g. the mailbox
- * with `?after=<last seen>`) whether the room is gone (404/410). Slow or failed checks count as alive.
- */
-export async function roomIsGone(
-  url: string,
-  token: string,
-  env: Pick<LifecycleEnv, "fetch"> = lifecycleEnv(),
-): Promise<boolean> {
-  try {
-    const res = await env.fetch(url, {
-      headers: { authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(RESUME_CHECK_TIMEOUT_MS),
-    });
-    return res.status === 404 || res.status === 410;
-  } catch {
-    return false; // offline or slow: the core reconnect logic decides, not this check
-  }
-}
-
 /** The one URL the Trusted Types policy vouches for. */
 export const SW_SCRIPT_URL = "/app/sw.js";
 /** Scope of the app Service Worker. */
@@ -138,8 +86,11 @@ export function swScriptUrl(trustedTypes: TrustedTypesApi | undefined): string {
     : rules.createScriptURL(SW_SCRIPT_URL);
 }
 
-/** Register the app Service Worker (scope /app/); call once on load. */
+// The CSP allows the policy to be created once; a second createPolicy would throw.
+let swUrl: string | undefined;
+
+/** Register the app Service Worker (scope /app/); safe to call again. */
 export function registerAppServiceWorker(): Promise<ServiceWorkerRegistration> {
-  const tt = (globalThis as { trustedTypes?: TrustedTypesApi }).trustedTypes;
-  return navigator.serviceWorker.register(swScriptUrl(tt), { scope: SW_SCOPE });
+  swUrl ??= swScriptUrl((globalThis as { trustedTypes?: TrustedTypesApi }).trustedTypes);
+  return navigator.serviceWorker.register(swUrl, { scope: SW_SCOPE });
 }

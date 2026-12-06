@@ -117,7 +117,7 @@ export async function wsSend(
 ): Promise<void> {
   const reader = new ChunkReader(wire);
   const { poke, wait } = notifier(room.signal);
-  const unacked: { end: number; bytes: Uint8Array }[] = [];
+  const unacked: { end: number; bytes: Uint8Array<ArrayBuffer> }[] = [];
   let ws = first;
   let sentEnd = 0;
   let acked = 0;

@@ -2,6 +2,9 @@
 
 /** Shown when the browser lacks a required API (AbortSignal.any, WebCrypto, streams). */
 export const BROWSER_TOO_OLD = "This browser is too old — update your browser or use the CLI.";
+/** Shown on plain http (not localhost): browsers only offer WebCrypto and Service Workers on secure pages. */
+export const NEEDS_HTTPS =
+  "Open this page over https:// — browsers only allow encrypted transfers on secure pages.";
 /** Shown when the relay room is gone after the tab was in the background. */
 export const BACKGROUND_STOPPED =
   "The transfer stopped while this tab was in the background — start again.";
@@ -45,4 +48,26 @@ export const MESSAGE_CODES = Object.keys(COMMON);
 /** The one-sentence message for an error `code` as seen by `role`; unknown codes get a generic line. */
 export function webMessage(code: string, role: "send" | "receive"): string {
   return (role === "send" ? SENDER[code] : undefined) ?? COMMON[code] ?? GENERIC;
+}
+
+/** An error whose message is already the sentence to show. */
+export class UserError extends Error {
+  override name = "UserError";
+}
+
+/** Errors that carry their own user sentence (DownloadError comes from download.service). */
+const OWN_SENTENCE = new Set(["UserError", "DownloadError"]);
+/** Codes that mean the room or the connection went away. */
+const LOST = new Set(["NETWORK", "ROOM_NOT_FOUND", "ROOM_EXPIRED"]);
+
+/** The sentence for any thrown error; `background` turns a lost room into BACKGROUND_STOPPED. */
+export function errorSentence(err: unknown, role: "send" | "receive", background = false): string {
+  const e = (err ?? {}) as { name?: unknown; code?: unknown; message?: unknown; cause?: unknown };
+  const causeName = (e.cause as { name?: unknown } | undefined)?.name;
+  // A mistyped code: the parser's own sentence ("Unknown word 'x' — did you mean …?") helps most.
+  if (OWN_SENTENCE.has(String(e.name)) || e.message === TOO_MANY_FILES || causeName === "CodeError")
+    return String(e.message);
+  const code = typeof e.code === "string" ? e.code : "";
+  if (background && LOST.has(code)) return BACKGROUND_STOPPED;
+  return webMessage(code, role);
 }
