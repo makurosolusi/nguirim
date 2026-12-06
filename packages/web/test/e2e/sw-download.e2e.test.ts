@@ -22,7 +22,7 @@ beforeAll(async () => {
   // `trusted-types 'none'` allows no policy, so the plan's CSP cannot register the SW at all.
   // This test uses the proposed fix: one named policy (`nguirim-sw`) instead of 'none'.
   const csp = APP_CSP.replace("trusted-types 'none'", "trusted-types nguirim-sw");
-  server = serveDist({ [TEST_SCRIPT]: await out.outputs[0]?.text() }, csp);
+  server = serveDist({ [TEST_SCRIPT]: (await out.outputs[0]?.text()) ?? "" }, csp);
 }, 60_000);
 afterAll(async () => {
   await browser?.close();
