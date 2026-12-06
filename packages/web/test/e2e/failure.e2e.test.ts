@@ -202,12 +202,20 @@ test.skipIf(!chromeAvailable)(
     await act(sender, "cancel");
     await waitView(sender, "send-idle");
     // The sender's close deletes the room: the receiver's Save then fails, and a fresh join finds nothing.
+    const mark = rx.downloads.length;
     await act(receiver, "save");
     await waitView(receiver, "receive-error");
     const np = code.split("-")[0];
     const again = await fetch(`${relay.url}/v1/rooms/${np}/join`, { method: "POST" });
     expect(again.status).toBe(404);
-    await Bun.sleep(300);
+    // Any download the Save started must end canceled (a lingering .crdownload would otherwise pass).
+    const terminal = () => {
+      const last = new Map(rx.downloads.slice(mark).map((d) => [d.guid, d.state]));
+      return [...last.values()];
+    };
+    await Bun.sleep(300); // late download events
+    for (let i = 0; i < 100 && terminal().includes("inProgress"); i++) await Bun.sleep(100);
+    expect(terminal().every((st) => st === "canceled")).toBe(true);
     expect(readdirSync(rx.downloadDir).filter((f) => f.startsWith("cancel"))).toEqual([]);
     await noCsp(sender, receiver);
   },
