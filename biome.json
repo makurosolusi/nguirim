@@ -9,6 +9,7 @@
       "!PLAN",
       "!RND",
       "!bun.lock",
+      "!nguirim-stats.json*",
       "!.claude"
     ]
   },
