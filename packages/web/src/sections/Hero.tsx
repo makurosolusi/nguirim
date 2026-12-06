@@ -34,6 +34,12 @@ export function Hero() {
               <ArrowRight aria-hidden="true" className="size-4" />
             </a>
             <a
+              href="/app/"
+              className="inline-flex h-12 items-center gap-2 rounded-xl border border-line bg-card px-6 font-semibold transition-colors hover:bg-soft"
+            >
+              Use in browser
+            </a>
+            <a
               href={REPO_URL}
               className="inline-flex h-12 items-center gap-2 rounded-xl border border-line bg-card px-6 font-semibold transition-colors hover:bg-soft"
             >
