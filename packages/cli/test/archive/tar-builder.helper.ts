@@ -1,12 +1,7 @@
 import { mkdir, mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  BLOCK,
-  headerChecksum,
-  padTo,
-  writeOctal,
-} from "../../src/archive/tar-format.constants.ts";
+import { BLOCK, headerChecksum, padTo, writeOctal } from "@nguirim/core";
 
 const enc = new TextEncoder();
 

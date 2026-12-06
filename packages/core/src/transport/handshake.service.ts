@@ -1,8 +1,7 @@
 /** CPace handshake and key confirmation over the mailbox (PLAN §2.1-2.2), then sealed control messages. */
 
-import { randomBytes } from "node:crypto";
 import { type ControlMessage, ErrorCode, type MailboxMessage } from "@nguirim/shared";
-import { u8 } from "../crypto/bytes.util.ts";
+import { b64, randomBytes, unb64 } from "../crypto/bytes.util.ts";
 import { AD_RECEIVER, AD_SENDER, channelId, cpaceStart } from "../crypto/cpace.service.ts";
 import { IntegrityError } from "../crypto/integrity.error.ts";
 import {
@@ -21,8 +20,6 @@ import { TransferError, transferError } from "./transfer.error.ts";
 const SID_BYTES = 16;
 const POINT_BYTES = 32;
 const utf8 = (s: string) => new TextEncoder().encode(s);
-const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
-const unb64 = (s: unknown): Uint8Array => u8(Buffer.from(typeof s === "string" ? s : "", "base64"));
 
 /** Keys of a confirmed session plus the sealed control channel. */
 export interface Session {
@@ -110,7 +107,7 @@ async function wrongCode(room: RoomClient, cause: unknown): Promise<never> {
 
 /** Sender step 1: post the CPace message; the returned function finishes once the receiver answers. */
 export async function senderPake(room: RoomClient, secret: string) {
-  const sid = u8(randomBytes(SID_BYTES));
+  const sid = randomBytes(SID_BYTES);
   const party = cpaceStart({
     prs: utf8(secret),
     ci: channelId(room.nameplate),

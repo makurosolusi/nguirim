@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { ArchiveError } from "../../src/archive/archive.error.ts";
+import { ArchiveError } from "@nguirim/core";
 import { extractTar } from "../../src/archive/extract.service.ts";
 import { createTarStream, planTar } from "../../src/archive/tar-writer.service.ts";
 import { collect, ls, sandbox, streamOf } from "./tar-builder.helper.ts";

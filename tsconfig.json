@@ -7,6 +7,8 @@
     "packages/server/test",
     "packages/cli/src",
     "packages/cli/test",
+    "packages/core/src",
+    "packages/core/test",
     "scripts"
   ]
 }

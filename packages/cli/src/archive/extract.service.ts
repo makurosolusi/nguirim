@@ -13,10 +13,16 @@ import {
   unlink,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import {
+  ArchiveError,
+  PathCollisionTracker,
+  readTar,
+  SourceStreamError,
+  TMP_PREFIX,
+  unsafe,
+  validateEntryPath,
+} from "@nguirim/core";
 import { ErrorCode } from "@nguirim/shared";
-import { ArchiveError, SourceStreamError, unsafe } from "./archive.error.ts";
-import { PathCollisionTracker, TMP_PREFIX, validateEntryPath } from "./extract-policy.service.ts";
-import { readTar } from "./tar-reader.service.ts";
 
 // Bun's bundled node typings predate fs.promises.statfs, which exists at runtime.
 const statfs = (

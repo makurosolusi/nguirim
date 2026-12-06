@@ -1,6 +1,6 @@
+import type { TransferEvent } from "../transport/transport.env.ts";
 import { createProgress, type ProgressView } from "./progress.view.ts";
 import type { Runtime } from "./runtime.types.ts";
-import type { TransferEvent } from "./transport.port.ts";
 
 export interface TransferView {
   onEvent(e: TransferEvent): void;

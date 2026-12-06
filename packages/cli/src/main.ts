@@ -7,23 +7,18 @@ import { describeError, EXIT_INTERRUPTED } from "./io/exit.service.ts";
 import { HELP } from "./io/help.view.ts";
 import { createRuntime } from "./io/runtime.service.ts";
 import type { Runtime } from "./io/runtime.types.ts";
-import type { Transport } from "./io/transport.port.ts";
 import { runReceive } from "./receive.command.ts";
 import { runSend } from "./send.command.ts";
+import type { Transport } from "./transport/transport.env.ts";
 import { cleanupOldExecutable } from "./update/exe-replace.service.ts";
 import { runUpdate } from "./update/update.command.ts";
 
 /** Grace period after the first Ctrl-C before the process force-quits. */
 const FORCE_EXIT_MS = 2000;
 
-/**
- * Binds the real transport (transport/session.service.ts, track T3).
- * MERGE: replace the body with `return import("./transport/session.service.ts");` — a literal
- * specifier is needed for `bun build --compile` to bundle it. It is a variable now only so
- * typecheck passes while that file does not exist yet.
- */
+/** Binds the real transport lazily; the literal specifier lets `bun build --compile` bundle it. */
 function loadTransport(): Promise<Transport> {
-  return import("./transport/session.service.ts");
+  return import("./transport/transport.env.ts");
 }
 
 /** Runs the CLI against a runtime and returns the process exit code. */

@@ -1,21 +1,19 @@
 /** Session keys from the CPace ISK (PLAN §2.1): key confirmation, sealed control messages, LAN auth. */
 
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHmac,
-  hkdfSync,
-  timingSafeEqual,
-} from "node:crypto";
 import { type ControlMessage, PROTOCOL_NAME } from "@nguirim/shared";
-import { concat, u8 } from "./bytes.util.ts";
+import { equalBytes } from "@noble/curves/utils.js";
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { hmac as nobleHmac } from "@noble/hashes/hmac.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { gcmOpen, gcmSeal, importAesKey } from "./aes-gcm.service.ts";
 import { IntegrityError } from "./integrity.error.ts";
 
 const KEY_BYTES = 32;
 const TAG_BYTES = 16;
-const MBOX_AAD = new TextEncoder().encode("nguirim/v1/mbox");
-const LAN_LABEL_R = new TextEncoder().encode("r");
-const LAN_LABEL_S = new TextEncoder().encode("s");
+const utf8 = (s: string) => new TextEncoder().encode(s);
+const MBOX_AAD = utf8("nguirim/v1/mbox");
+const LAN_LABEL_R = utf8("r");
+const LAN_LABEL_S = utf8("s");
 
 /** Direction of a sealed control message. */
 export type Direction = "s2r" | "r2s";
@@ -29,29 +27,28 @@ export interface SessionKeys {
   lan: Uint8Array;
 }
 
-const hkdf = (isk: Uint8Array, salt: Uint8Array, label: string): Uint8Array =>
-  new Uint8Array(hkdfSync("sha256", isk, salt, `nguirim/v1/${label}`, KEY_BYTES));
+const derive = (isk: Uint8Array, salt: Uint8Array, label: string): Uint8Array =>
+  hkdf(sha256, isk, salt, utf8(`nguirim/v1/${label}`), KEY_BYTES);
 
 /** HKDF-SHA256(ikm = ISK, salt = sid) for every session key. */
 export async function deriveSessionKeys(isk: Uint8Array, sid: Uint8Array): Promise<SessionKeys> {
   return {
-    confirmS: hkdf(isk, sid, "confirm/s"),
-    confirmR: hkdf(isk, sid, "confirm/r"),
-    mboxS2r: hkdf(isk, sid, "mbox/s2r"),
-    mboxR2s: hkdf(isk, sid, "mbox/r2s"),
-    lan: hkdf(isk, sid, "lan"),
+    confirmS: derive(isk, sid, "confirm/s"),
+    confirmR: derive(isk, sid, "confirm/r"),
+    mboxS2r: derive(isk, sid, "mbox/s2r"),
+    mboxR2s: derive(isk, sid, "mbox/r2s"),
+    lan: derive(isk, sid, "lan"),
   };
 }
 
 const hmac = (key: Uint8Array, ...parts: Uint8Array[]): Uint8Array => {
-  const h = createHmac("sha256", key);
+  const h = nobleHmac.create(sha256, key);
   for (const p of parts) h.update(p);
-  return new Uint8Array(h.digest());
+  return h.digest();
 };
 
 /** Constant-time equality of two MACs (false on length mismatch). */
-export const macEqual = (a: Uint8Array, b: Uint8Array): boolean =>
-  a.length === b.length && timingSafeEqual(a, b);
+export const macEqual = (a: Uint8Array, b: Uint8Array): boolean => equalBytes(a, b);
 
 /** Key-confirmation MAC: HMAC-SHA256(key, Ya || Yb). */
 export const confirmMac = (key: Uint8Array, Ya: Uint8Array, Yb: Uint8Array): Uint8Array =>
@@ -99,9 +96,8 @@ export async function sealControl(
   seq: number,
   msg: ControlMessage,
 ): Promise<Uint8Array> {
-  const c = createCipheriv("aes-256-gcm", mboxKey(k, dir), counterNonce(seq));
-  c.setAAD(MBOX_AAD);
-  return concat(u8(c.update(JSON.stringify(msg), "utf8")), u8(c.final()), u8(c.getAuthTag()));
+  const key = await importAesKey(mboxKey(k, dir));
+  return gcmSeal(key, counterNonce(seq), MBOX_AAD, utf8(JSON.stringify(msg)));
 }
 
 /** Open a sealed control message; throws IntegrityError on a bad tag or malformed content. */
@@ -117,12 +113,10 @@ export async function openControl(
   if (!(ct instanceof Uint8Array) || ct.length < TAG_BYTES) {
     throw new IntegrityError(`control ${dir} seq ${seq}: ciphertext missing or shorter than tag`);
   }
-  const d = createDecipheriv("aes-256-gcm", mboxKey(k, dir), counterNonce(seq));
-  d.setAAD(MBOX_AAD);
-  d.setAuthTag(ct.subarray(ct.length - TAG_BYTES));
+  const key = await importAesKey(mboxKey(k, dir));
   let plain: string;
   try {
-    plain = d.update(ct.subarray(0, ct.length - TAG_BYTES), undefined, "utf8") + d.final("utf8");
+    plain = new TextDecoder().decode(await gcmOpen(key, counterNonce(seq), MBOX_AAD, ct));
   } catch (cause) {
     throw new IntegrityError(`control ${dir} seq ${seq}: authentication failed`, { cause });
   }

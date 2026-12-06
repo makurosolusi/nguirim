@@ -10,6 +10,7 @@
     "test": "bun test --pass-with-no-tests"
   },
   "dependencies": {
+    "@nguirim/core": "workspace:*",
     "@nguirim/shared": "workspace:*",
     "@noble/curves": "2.4.0"
   }
