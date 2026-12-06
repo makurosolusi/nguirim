@@ -34,20 +34,52 @@ export function diskAssets(dir: string) {
 /** The slice of Bun's server the page-view hook needs (peer address lookup). */
 type ViewServer = { requestIP(request: Request): { address: string } | null };
 
-/** GET /healthz and the landing page (`GET /*`) served from an asset lookup. */
+const APP_PREFIX = "app/";
+const IMMUTABLE = "public, max-age=31536000, immutable";
+const APP_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
+
+/** Security and caching headers of a web page response: hashed `assets/` are immutable, the rest revalidates. */
+function pageHeaders(name: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    "referrer-policy": "no-referrer",
+    "x-content-type-options": "nosniff",
+    "cache-control": /(^|\/)assets\//.test(name) ? IMMUTABLE : "no-cache",
+  };
+  if (name.startsWith(APP_PREFIX)) {
+    headers["content-security-policy"] = APP_CSP;
+    headers["cross-origin-opener-policy"] = "same-origin";
+  }
+  return headers;
+}
+
+/** GET /healthz, `/app` (301 to `/app/`) and the landing page + web app (`GET /*`) served from an asset lookup. */
 export function webRoutes(
   assets: AssetLookup,
   onLandingView: (request: Request, server: ViewServer | null) => void = () => undefined,
 ) {
+  const notFound = () => new ApiError(ErrorCode.BAD_REQUEST, "Nothing here.", {}, 404);
   return new Elysia()
     .get("/healthz", () =>
       Response.json({ ok: true }, { headers: { "cache-control": "no-store" } }),
     )
     .get("/*", ({ path, request, server }) => {
-      const name = path === "/" ? "index.html" : path.slice(1);
-      const asset = name.includes("..") ? undefined : assets(name);
-      if (!asset) throw new ApiError(ErrorCode.BAD_REQUEST, "Nothing here.", {}, 404);
+      // Elysia folds `/app/` into `/app`, so the redirect lives here where the raw path is visible.
+      if (path === "/app") {
+        // 308 + no-cache: browsers cache a 301 for good, which would pin the redirect.
+        const { search } = new URL(request.url);
+        return new Response(null, {
+          status: 308,
+          headers: { location: `/app/${search}`, "cache-control": "no-cache" },
+        });
+      }
+      let name = path.slice(1);
+      if (name === "" || name.endsWith("/")) name += "index.html";
+      // /app/dl/* only exists inside the Service Worker, never as a server file.
+      if (name.split("/").includes("..") || name.startsWith(`${APP_PREFIX}dl/`)) throw notFound();
+      const asset = assets(name);
+      if (!asset) throw notFound();
       if (path === "/") onLandingView(request, server);
-      return new Response(asset);
+      return new Response(asset, { headers: pageHeaders(name) });
     });
 }

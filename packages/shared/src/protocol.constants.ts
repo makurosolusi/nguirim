@@ -34,3 +34,7 @@ export const LAN_HANDSHAKE_MS = 2000;
 // Rate limits per IP (/64 for IPv6), requests per minute
 export const RATE_CREATE_PER_MIN = 60;
 export const RATE_JOIN_PER_MIN = 120;
+
+// WebSocket auth for browsers (no custom headers): `Sec-WebSocket-Protocol: nguirim.v1, bearer.<token>`
+export const WS_SUBPROTOCOL = "nguirim.v1";
+export const WS_BEARER_PREFIX = "bearer.";
