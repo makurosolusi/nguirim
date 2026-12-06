@@ -5,6 +5,8 @@ import { TOO_BIG_FOR_BROWSER } from "./messages.ts";
 export const BLOB_CAP_BYTES = 200 * 1024 * 1024;
 /** URL prefix the Service Worker serves; must match sw.ts. */
 export const SW_DOWNLOAD_PATH = "/app/dl/";
+/** How long to wait for the Service Worker to acknowledge a stream before using the next tier. */
+export const SW_REGISTER_TIMEOUT_MS = 3000;
 
 /** Which way a file reaches the disk. */
 export type Tier = "picker" | "sw" | "blob";
@@ -13,7 +15,7 @@ export type Tier = "picker" | "sw" | "blob";
 export class DownloadError extends Error {
   override name = "DownloadError";
   constructor(
-    readonly code: "TOO_BIG" | "CANCELLED",
+    readonly code: "TOO_BIG" | "CANCELLED" | "SW_UNAVAILABLE",
     message: string,
     options?: ErrorOptions,
   ) {
@@ -28,7 +30,8 @@ export interface Sink {
   writable: WritableStream<Uint8Array>;
   /** Finish the file (tier a: close; b: end the response; c: offer the blob). */
   commit(): Promise<void>;
-  /** Discard the download: no file (a), failed download (b), no URL (c). Safe to call twice. */
+  /**
+   * Discard the download: no file (a), failed download (b), no URL (c). Safe to call twice. */
   abort(reason?: unknown): Promise<void>;
 }
 
@@ -120,9 +123,16 @@ async function swSink(env: DownloadEnv, name: string, size?: number): Promise<Si
   let waiter: { ok: () => void; fail: (e: Error) => void } | undefined;
   let pulls = 0;
   let cancelled = false;
+  let removeFrame = () => {};
+  const close = () => {
+    port1.close();
+    removeFrame();
+  };
   const registered = new Promise<void>((ok) => {
     port1.onmessage = (ev) => {
       if (ev.data === "registered") ok();
+      else if (ev.data === "ended")
+        close(); // the SW has the terminal message; only now is it safe to close
       else if (ev.data === "pull") {
         pulls++;
         waiter?.ok();
@@ -133,8 +143,23 @@ async function swSink(env: DownloadEnv, name: string, size?: number): Promise<Si
     };
   });
   env.controller?.postMessage({ type: "start", id, name, size }, [port2]);
-  await registered; // the SW must know the stream before the iframe asks for it
-  const removeFrame = env.startIframeDownload(`${SW_DOWNLOAD_PATH}${id}`);
+  // The SW must know the stream before the iframe asks for it; a dead SW must not hang Save.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, fail) => {
+    timer = setTimeout(
+      () => fail(new DownloadError("SW_UNAVAILABLE", "The download helper did not answer.")),
+      SW_REGISTER_TIMEOUT_MS,
+    );
+  });
+  try {
+    await Promise.race([registered, timeout]);
+  } catch (e) {
+    port1.close();
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+  removeFrame = env.startIframeDownload(`${SW_DOWNLOAD_PATH}${id}`);
 
   const pull = () =>
     new Promise<void>((ok, fail) => {
@@ -144,10 +169,6 @@ async function swSink(env: DownloadEnv, name: string, size?: number): Promise<Si
     }).then(() => {
       pulls--;
     });
-  const close = () => {
-    port1.close();
-    removeFrame();
-  };
   return makeSink(
     "sw",
     async (chunk) => {
@@ -159,11 +180,9 @@ async function swSink(env: DownloadEnv, name: string, size?: number): Promise<Si
     async () => {
       await pull();
       port1.postMessage({ done: true });
-      close();
     },
     async () => {
       port1.postMessage({ error: true });
-      close();
     },
   );
 }
@@ -188,7 +207,10 @@ function blobSink(env: DownloadEnv, name: string): Sink {
 /**
  * Open a download for `name` (`size` in bytes when known). Call it from the Save click: the picker
  * needs the user gesture. Rejects with DownloadError TOO_BIG when only the Blob tier is left and
- * the file is over BLOB_CAP_BYTES, CANCELLED when the user closes the picker.
+ * the file is over BLOB_CAP_BYTES, CANCELLED when the user closes the picker. If the Service Worker
+ * does not answer within SW_REGISTER_TIMEOUT_MS the Blob tier is used instead.
+ * Callers MUST call `sink.abort()` on any failure of the pipe feeding `writable`: a failed pipe
+ * errors the stream but does not abort the underlying download, which would then hang or leave a file.
  */
 export async function openDownload(
   name: string,
@@ -204,7 +226,14 @@ export async function openDownload(
       env = { ...env, showSaveFilePicker: undefined };
     }
   }
-  if (env.controller) return swSink(env, name, size);
+  if (env.controller) {
+    try {
+      return await swSink(env, name, size);
+    } catch (e) {
+      if (!(e instanceof DownloadError && e.code === "SW_UNAVAILABLE")) throw e;
+      // No answer from the SW: fall through to the Blob tier (which has its size cap).
+    }
+  }
   if (size !== undefined && size > BLOB_CAP_BYTES) {
     throw new DownloadError("TOO_BIG", TOO_BIG_FOR_BROWSER);
   }

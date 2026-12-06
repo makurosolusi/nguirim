@@ -78,3 +78,26 @@ test("a start message without a port or with bad fields registers nothing", asyn
   listeners.get("message")?.({ data: { type: "start", id: "np", name: "x" }, ports: [] });
   expect(await fetchEvent("https://relay.test/app/dl/np")).toBeNull();
 });
+
+test("an abort sent before any pull or fetch still errors the body", async () => {
+  const { port1, port2 } = new MessageChannel();
+  listeners.get("message")?.({ data: { type: "start", id: "early", name: "x" }, ports: [port2] });
+  port1.postMessage({ error: true }); // no pull outstanding, nothing fetched yet
+  await Bun.sleep(5);
+  const res = await fetchEvent("https://relay.test/app/dl/early");
+  await expect((res as Response).arrayBuffer()).rejects.toThrow();
+  port1.close();
+});
+
+test("filenames are RFC 5987 encoded, including '()*, and lone surrogates do not throw", async () => {
+  const { port1, port2 } = new MessageChannel();
+  listeners.get("message")?.({
+    data: { type: "start", id: "name", name: "a'(b)*\ud800.txt" },
+    ports: [port2],
+  });
+  const res = await fetchEvent("https://relay.test/app/dl/name");
+  expect(res?.headers.get("content-disposition")).toBe(
+    "attachment; filename*=UTF-8''a%27%28b%29%2A%EF%BF%BD.txt",
+  );
+  port1.close();
+});

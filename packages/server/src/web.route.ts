@@ -37,7 +37,7 @@ type ViewServer = { requestIP(request: Request): { address: string } | null };
 const APP_PREFIX = "app/";
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const APP_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
 
 /** Security and caching headers of a web page response: hashed `assets/` are immutable, the rest revalidates. */
 function pageHeaders(name: string): Record<string, string> {

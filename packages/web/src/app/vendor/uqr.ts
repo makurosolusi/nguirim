@@ -1,4 +1,4 @@
-// biome-ignore-all lint: vendored third-party source (uqr 0.1.3, MIT, see uqr.LICENSE); kept byte-identical.
+// biome-ignore-all lint: vendored third-party source (uqr 0.1.3, MIT, see uqr.LICENSE); identical to uqr 0.1.3 dist/index.mjs except for these two header lines.
 // @ts-nocheck vendored plain JS; type-checking it would mean editing the upstream source.
 var QrCodeDataType = /* @__PURE__ */ ((QrCodeDataType2) => {
   QrCodeDataType2[(QrCodeDataType2["Border"] = -1)] = "Border";

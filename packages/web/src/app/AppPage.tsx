@@ -239,6 +239,7 @@ export function AppPage() {
         </nav>
       </header>
       <main id="main" tabIndex={-1} className={`${container} max-w-xl py-10`}>
+        <h1 className="sr-only">nguirim: send or receive files and text</h1>
         <p role="alert" data-text="unsupported" data-show="unsupported" hidden className={panel} />
         <noscript>
           <p className={panel}>nguirim needs JavaScript to send and receive in the browser.</p>

@@ -16,12 +16,22 @@ const sw = self as unknown as {
   location: Location;
 };
 
+type PageMessage = { chunk?: ArrayBuffer; done?: true; error?: true };
 interface Registered {
   port: MessagePort;
   name: string;
   size?: number;
+  /** Body controller, once the fetch arrived. */
+  ctrl?: ReadableStreamDefaultController<Uint8Array>;
+  /** Resolves the outstanding pull. */
+  reply?: (m: PageMessage) => void;
+  /** The page aborted (possibly before any fetch or pull). */
+  failed: boolean;
+  ttl?: ReturnType<typeof setTimeout>;
 }
 const DOWNLOAD_PATH = /^\/app\/dl\/([\w-]+)$/;
+/** A registered stream nobody fetched within this time is dropped (the page gave up or crashed). */
+const REGISTRATION_TTL_MS = 60_000;
 const streams = new Map<string, Registered>();
 
 sw.addEventListener("install", () => sw.skipWaiting());
@@ -31,7 +41,27 @@ sw.addEventListener("message", (e) => {
   const { type, id, name, size } = e.data ?? {};
   const port = e.ports[0]; // not e.data.port: ports only arrive in the transfer list
   if (type !== "start" || typeof id !== "string" || typeof name !== "string" || !port) return;
-  streams.set(id, { port, name, size: typeof size === "number" ? size : undefined });
+  const entry: Registered = {
+    port,
+    name,
+    size: typeof size === "number" ? size : undefined,
+    failed: false,
+  };
+  // Listen from registration on: an abort must reach the stream even when no pull is waiting.
+  port.onmessage = (ev) => {
+    const m: PageMessage = ev.data;
+    if (m.error) {
+      entry.failed = true;
+      entry.ctrl?.error(new Error("The sender stopped the download."));
+      port.postMessage("ended");
+    }
+    entry.reply?.(m);
+  };
+  entry.ttl = setTimeout(() => {
+    streams.delete(id);
+    port.close();
+  }, REGISTRATION_TTL_MS);
+  streams.set(id, entry);
   port.postMessage("registered");
 });
 
@@ -41,21 +71,34 @@ sw.addEventListener("fetch", (e) => {
   const entry = id ? streams.get(id) : undefined;
   if (!id || !entry) return; // everything else goes to the network untouched
   streams.delete(id);
+  clearTimeout(entry.ttl);
   e.respondWith(stream(entry));
 });
 
-function stream({ port, name, size }: Registered): Response {
-  let reply: ((m: { chunk?: ArrayBuffer; done?: true; error?: true }) => void) | undefined;
-  port.onmessage = (ev) => reply?.(ev.data);
+/** RFC 5987 value: UTF-8, percent-encoded, with the characters encodeURIComponent leaves (`'()*`) too. */
+const encodeFilename = (name: string) =>
+  encodeURIComponent(name.toWellFormed()).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+
+function stream(entry: Registered): Response {
+  const { port, name, size } = entry;
   const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      entry.ctrl = c;
+      if (entry.failed) c.error(new Error("The sender stopped the download."));
+    },
     async pull(c) {
-      const m = await new Promise<{ chunk?: ArrayBuffer; done?: true; error?: true }>((ok) => {
-        reply = ok;
+      const m = await new Promise<PageMessage>((ok) => {
+        entry.reply = ok;
         port.postMessage("pull");
       });
-      if (m.error) c.error(new Error("The sender stopped the download."));
-      else if (m.done) c.close();
-      else if (m.chunk) c.enqueue(new Uint8Array(m.chunk));
+      if (m.done) {
+        c.close();
+        port.postMessage("ended");
+      } else if (m.chunk) c.enqueue(new Uint8Array(m.chunk));
+      // m.error was already handled by the port listener (the stream is errored).
     },
     cancel() {
       port.postMessage("cancel");
@@ -63,7 +106,7 @@ function stream({ port, name, size }: Registered): Response {
   });
   const headers = new Headers({
     "content-type": "application/octet-stream",
-    "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+    "content-disposition": `attachment; filename*=UTF-8''${encodeFilename(name)}`,
     "x-content-type-options": "nosniff",
   });
   if (size !== undefined) headers.set("content-length", String(size));
