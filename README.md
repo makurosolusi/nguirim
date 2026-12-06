@@ -3,6 +3,7 @@
 Send files, folders, text, the clipboard or piped output to another device with a three-word code. End-to-end encrypted. No account, no setup.
 
 [![Latest release](https://img.shields.io/github/v/release/makurosolusi/nguirim)](https://github.com/makurosolusi/nguirim/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ![nguirim landing page](ASSETS_README/landing-light.png)
 
@@ -29,6 +30,7 @@ Saved report.pdf
 - [Build from source](#build-from-source)
 - [Verifying releases](#verifying-releases)
 - [Troubleshooting](#troubleshooting)
+- [License](#license)
 
 ## Features
 
@@ -324,3 +326,7 @@ On macOS use `shasum -a 256 -c --ignore-missing SHA256SUMS`.
 - **`NGUIRIM_TRANSPORT`**: `lan`, `ws` or `http` forces one transport on both sides, with no fallback; `relay` skips the LAN but keeps WebSocket then HTTP. Use it to find out which path fails.
 - **`NGUIRIM_DEBUG=1`**: prints the stack trace after an error.
 - **`nguirim: Unexpected error`**: run again with `NGUIRIM_DEBUG=1` and include the output in a bug report.
+
+## License
+
+[MIT](LICENSE)
