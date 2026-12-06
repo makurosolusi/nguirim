@@ -31,7 +31,7 @@ const T = 60_000;
 let relay: Relay;
 /** Receiving device. */
 let rx: Browser;
-/** Sending device (a second Chrome: one Chrome's HTTP cache serialises identical long-polls). */
+/** Sending device: another tab of the same Chrome (core's relay fetches bypass its HTTP cache). */
 let tx: Browser;
 let work: string;
 
@@ -39,11 +39,12 @@ beforeAll(async () => {
   if (!chromeAvailable) return;
   await buildWeb();
   relay = await startRelay();
-  [rx, tx] = await Promise.all([Browser.launch(NO_THROTTLE), Browser.launch(NO_THROTTLE)]);
+  rx = await Browser.launch(NO_THROTTLE);
+  tx = rx;
   work = mkdtempSync(join(tmpdir(), "nguirim-web-fail-"));
 }, T);
 afterAll(async () => {
-  await Promise.all([rx?.close(), tx?.close()]);
+  await rx?.close();
   await relay?.stop();
   if (work) rmSync(work, { recursive: true, force: true });
 }, 20_000);

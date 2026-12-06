@@ -54,8 +54,7 @@ export function bindSend(shell: Shell): void {
     running = ctrl;
     const started = Date.now();
     const release = holdWakeLock();
-    // ponytail: abort on pagehide makes the core DELETE the room with a plain fetch; a keepalive
-    // DELETE needs the room URL + token, which core's SendSession does not expose yet.
+    // Aborting makes the core close the room with a keepalive DELETE, which survives the unload.
     const leave = () => ctrl.abort(new Error("page hidden for good"));
     addEventListener("pagehide", leave);
     try {

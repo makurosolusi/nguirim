@@ -65,6 +65,8 @@ export async function relayFetch(
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   try {
     return await fetch(url, {
+      // Never cached, and no HTTP-cache lock: two tabs of one browser poll the same mailbox URL.
+      cache: "no-store",
       ...init,
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
@@ -163,13 +165,15 @@ export class RoomClient {
    * a stats report; relays that do not know it ignore the body.
    */
   async remove(report?: SenderReport): Promise<boolean> {
+    // keepalive: a browser tab closing (pagehide) still sends it; the report is far under 64 KB.
     const init = report
       ? {
           method: "DELETE",
           headers: { ...this.auth, "content-type": "application/json" },
           body: JSON.stringify(report),
+          keepalive: true,
         }
-      : { method: "DELETE", headers: this.auth };
+      : { method: "DELETE", headers: this.auth, keepalive: true };
     const res = await relayFetch(this.url(), init, "delete room").catch(() => null);
     return res?.ok ?? false;
   }

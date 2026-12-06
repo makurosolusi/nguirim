@@ -167,16 +167,9 @@ test.skipIf(!chromeAvailable)(
 test.skipIf(!chromeAvailable)(
   "web → web: text shows at once, a file saves intact",
   async () => {
-    // Two devices = two browsers. Two tabs of one Chrome share its HTTP cache, whose lock holds the
-    // second identical `mailbox?after=0` long-poll until the first ends (core fetches lack no-store).
-    const other = await Browser.launch(NO_THROTTLE);
-    try {
-      const sender = await app();
-      const receiver = await openApp(other, relay);
-      await webToWeb(sender, receiver, other);
-    } finally {
-      await other.close();
-    }
+    // Two tabs of one Chrome: they share its HTTP cache, so this also proves core's relay fetches
+    // bypass the cache lock (identical `mailbox?after=0` long-polls would otherwise queue).
+    await webToWeb(await app(), await app(), browser);
   },
   T,
 );
