@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { BLOCK, entryHeaders, IntegrityError, MODE_FILE, padTo } from "@nguirim/core";
 import { TOO_MANY_FILES } from "../src/app/messages.ts";
 import { planFiles } from "../src/app/tar-files.service.ts";
-import { savePlan, unpack } from "../src/app/unpack.service.ts";
+import { saveInto, savePlan, unpack } from "../src/app/unpack.service.ts";
 import { ZIP_MAX_ENTRIES } from "../src/app/zip-store.service.ts";
 
 const enc = new TextEncoder();
@@ -125,4 +125,37 @@ test("an upstream integrity failure surfaces as itself, not as an archive error"
     },
   });
   await expect(bytesOf(unpack(failing, zipPlan, "files"))).rejects.toBeInstanceOf(IntegrityError);
+});
+
+test("savePlan refuses a path or bidi name and more files than a zip holds, before Save", () => {
+  const offer = { kind: "files" as const, name: "a", fileCount: 2, bytes: 4096 };
+  for (const name of ["../a", "a/b", "/a", "a\u202Etxt.exe", ""]) {
+    expect(() => savePlan({ ...offer, name }), name).toThrow();
+  }
+  expect(() => savePlan({ ...offer, fileCount: ZIP_MAX_ENTRIES + 1 })).toThrow(TOO_MANY_FILES);
+  expect(savePlan({ ...offer, fileCount: ZIP_MAX_ENTRIES })).toEqual({ name: "a.zip", zip: true });
+});
+
+test("saveInto aborts the sink when accept() fails before the stream starts, and commits only clean streams", async () => {
+  const events: string[] = [];
+  const sink = {
+    tier: "sw" as const,
+    writable: new WritableStream<Uint8Array>(),
+    commit: async () => void events.push("commit"),
+    abort: async () => void events.push("abort"),
+  };
+  const offer = { kind: "text" as const, name: "text", fileCount: 1, bytes: 2 };
+  const plan = savePlan(offer);
+  const leftEarly = { offer, accept: async () => Promise.reject(new Error("sender left")) };
+  await expect(saveInto(leftEarly, sink, plan)).rejects.toThrow("sender left");
+  expect(events).toEqual(["abort"]);
+
+  events.length = 0;
+  const clean = {
+    offer,
+    accept: async (fn: (s: ReadableStream<Uint8Array>) => Promise<void>) =>
+      fn(stream(enc.encode("hi"))),
+  };
+  await saveInto(clean, { ...sink, writable: new WritableStream<Uint8Array>() }, plan);
+  expect(events).toEqual(["commit"]);
 });

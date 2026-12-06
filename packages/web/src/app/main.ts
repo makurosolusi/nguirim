@@ -1,7 +1,7 @@
 // App entry: take the code out of the URL first, check the browser, register the SW, wire controllers.
 import { createShell } from "./app.shell.ts";
 import { registerAppServiceWorker } from "./lifecycle.service.ts";
-import { BROWSER_TOO_OLD } from "./messages.ts";
+import { BROWSER_TOO_OLD, NEEDS_HTTPS } from "./messages.ts";
 import { bindReceive } from "./receive.controller.ts";
 import { bindSend } from "./send.controller.ts";
 import { setShown, setText } from "./view.ts";
@@ -21,7 +21,7 @@ function supported(): boolean {
 }
 
 if (!supported()) {
-  setText("unsupported", BROWSER_TOO_OLD);
+  setText("unsupported", isSecureContext ? BROWSER_TOO_OLD : NEEDS_HTTPS);
   setShown("unsupported", true);
   (document.querySelector("[data-app]") as HTMLElement).hidden = true;
 } else {

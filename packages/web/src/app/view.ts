@@ -11,7 +11,6 @@ export const VIEW_STATES = [
   "send-error",
   "receive-idle",
   "receive-joining",
-  "receive-verifying",
   "receive-text",
   "receive-offer",
   "receive-receiving",

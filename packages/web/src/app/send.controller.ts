@@ -30,7 +30,7 @@ function textSource(text: string): Source {
 /** Show progress and the transport badge for core events. */
 function onEvent(shell: Shell, e: TransferEvent): void {
   if (e.type === "connected") {
-    setText("connected", "Connected — starting the transfer…");
+    setText("connected", "Waiting for the receiver to accept…");
     shell.go("send-connected");
   } else if (e.type === "transport") {
     setText("transport", e.via);

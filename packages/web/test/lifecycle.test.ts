@@ -1,19 +1,15 @@
 import { expect, test } from "bun:test";
 import {
-  deleteRoomOnLeave,
   holdWakeLock,
   type LifecycleEnv,
   registerAppServiceWorker,
-  roomIsGone,
   swScriptUrl,
 } from "../src/app/lifecycle.service.ts";
 
-/** Fake browser: tracks locks, visibility and pagehide listeners. */
+/** Fake browser: tracks locks and visibility listeners. */
 function fakeEnv(over: Partial<LifecycleEnv> = {}) {
   let visible = true;
   const vis = new Set<() => void>();
-  const hide = new Set<() => void>();
-  const requests: { url: string; init?: RequestInit }[] = [];
   const locks = { requested: 0, released: 0 };
   const env: LifecycleEnv = {
     requestWakeLock: async () => {
@@ -25,28 +21,16 @@ function fakeEnv(over: Partial<LifecycleEnv> = {}) {
       vis.add(fn);
       return () => void vis.delete(fn);
     },
-    onPageHide: (fn) => {
-      hide.add(fn);
-      return () => void hide.delete(fn);
-    },
-    fetch: async (url: string, init?: RequestInit) => {
-      requests.push({ url, init });
-      return new Response(null, { status: 204 });
-    },
     ...over,
   };
   return {
     env,
     locks,
-    requests,
     setVisible(v: boolean) {
       visible = v;
       for (const fn of [...vis]) fn();
     },
-    pagehide() {
-      for (const fn of [...hide]) fn();
-    },
-    listeners: () => vis.size + hide.size,
+    listeners: () => vis.size,
   };
 }
 const tick = () => Bun.sleep(5);
@@ -76,35 +60,6 @@ test("wake lock is a no-op without the API and survives a denied request", async
   holdWakeLock(f.env)();
   await tick();
   expect(f.locks.requested).toBe(0);
-});
-
-test("pagehide sends a keepalive DELETE with the token; the hook can be removed", async () => {
-  const f = fakeEnv();
-  const off = deleteRoomOnLeave("/v1/rooms/abc", "tok", f.env);
-  f.pagehide();
-  expect(f.requests).toHaveLength(1);
-  const sent = f.requests[0];
-  expect(sent?.url).toBe("/v1/rooms/abc");
-  expect(sent?.init).toMatchObject({ method: "DELETE", keepalive: true });
-  expect(sent?.init?.headers).toEqual({ authorization: "Bearer tok" });
-  off();
-  f.pagehide();
-  expect(f.requests).toHaveLength(1);
-});
-
-test("roomIsGone: 404/410 mean gone; other answers and failures mean alive", async () => {
-  const answer = (status: number) =>
-    roomIsGone("/x", "t", {
-      fetch: async () => new Response(null, { status }),
-    });
-  expect(await answer(404)).toBe(true);
-  expect(await answer(410)).toBe(true);
-  expect(await answer(204)).toBe(false);
-  expect(await answer(500)).toBe(false);
-  const offline = {
-    fetch: async () => Promise.reject(new TypeError("offline")),
-  };
-  expect(await roomIsGone("/x", "t", offline)).toBe(false);
 });
 
 test("the SW Trusted Types policy vouches for /app/sw.js only", () => {

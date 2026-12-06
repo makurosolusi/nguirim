@@ -2,6 +2,9 @@
 
 /** Shown when the browser lacks a required API (AbortSignal.any, WebCrypto, streams). */
 export const BROWSER_TOO_OLD = "This browser is too old — update your browser or use the CLI.";
+/** Shown on plain http (not localhost): browsers only offer WebCrypto and Service Workers on secure pages. */
+export const NEEDS_HTTPS =
+  "Open this page over https:// — browsers only allow encrypted transfers on secure pages.";
 /** Shown when the relay room is gone after the tab was in the background. */
 export const BACKGROUND_STOPPED =
   "The transfer stopped while this tab was in the background — start again.";
