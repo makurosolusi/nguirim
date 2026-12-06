@@ -52,14 +52,14 @@ function recordAad(headerHash: Uint8Array, i: number, last: boolean): Uint8Array
 
 const sha256 = (b: Uint8Array) => new Uint8Array(createHash("sha256").update(b).digest());
 
-function buildHeader(total: number): Uint8Array {
+function buildHeader(total: number, salt: Uint8Array): Uint8Array {
   const h = new Uint8Array(HEADER_SIZE);
   const v = new DataView(h.buffer);
   h.set(MAGIC, 0);
   v.setUint8(4, PROTOCOL_VERSION);
   v.setUint32(8, RECORD_SIZE);
   v.setBigUint64(12, BigInt(total));
-  h.set(randomBytes(SALT_BYTES), SALT_OFFSET);
+  h.set(salt, SALT_OFFSET);
   return h;
 }
 
@@ -79,14 +79,19 @@ function checkHeader(h: Uint8Array, expected: bigint): void {
   }
 }
 
-/** Encrypt exactly `totalPlain` bytes of input (any chunking) into header + records. */
+/**
+ * Encrypt exactly `totalPlain` bytes of input (any chunking) into header + records.
+ * `salt` is for golden fixtures only; production callers omit it.
+ */
 export function createSealStream(
   isk: Uint8Array,
   totalPlain: bigint,
+  salt: Uint8Array = u8(randomBytes(SALT_BYTES)),
 ): TransformStream<Uint8Array, Uint8Array> {
   const total = toSafeLength(totalPlain, "seal totalPlain");
   const n = recordCount(total);
-  const header = buildHeader(total);
+  if (salt.length !== SALT_BYTES) throw new RangeError(`salt must be ${SALT_BYTES} bytes`);
+  const header = buildHeader(total, salt);
   const key = dataKey(isk, header.subarray(SALT_OFFSET));
   const headerHash = sha256(header);
   const buf = new Uint8Array(RECORD_SIZE);
