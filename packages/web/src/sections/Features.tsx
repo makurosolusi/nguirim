@@ -10,7 +10,7 @@ import {
   Type,
 } from "lucide-react";
 import { EXAMPLE_RELAY } from "../site.ts";
-import { card, Section } from "../ui.tsx";
+import { card, Section } from "../ui/layout.tsx";
 
 const features: { icon: LucideIcon; title: string; body: string; cmd: string }[] = [
   {
@@ -40,8 +40,8 @@ const features: { icon: LucideIcon; title: string; body: string; cmd: string }[]
   {
     icon: SpellCheck,
     title: "Forgiving codes",
-    body: "Indonesian animals and fruits. Any case, spaces instead of dashes, one typo per word fixed.",
-    cmd: "nguirim SAPI jambo kuda",
+    body: "Indonesian animal names. Any case, spaces instead of dashes, one typo per word fixed.",
+    cmd: "nguirim SAPI kuda kerbaw",
   },
   {
     icon: Server,
@@ -75,12 +75,12 @@ export function Features() {
         {features.map((f) => (
           <li
             key={f.title}
-            className={`${card} group flex flex-col p-5 transition-colors hover:border-accent/50`}
+            className={`${card} group flex flex-col p-5 transition-colors hover:bg-accent/50`}
           >
-            <f.icon aria-hidden="true" className="size-5 text-accent" />
+            <f.icon aria-hidden="true" className="size-5 text-muted-foreground" />
             <h3 className="mt-4 font-semibold">{f.title}</h3>
-            <p className="mt-1.5 flex-1 text-sm text-muted">{f.body}</p>
-            <code className="mt-4 block overflow-x-auto rounded-lg bg-soft px-3 py-2 font-mono text-xs whitespace-nowrap">
+            <p className="mt-1.5 flex-1 text-sm text-muted-foreground">{f.body}</p>
+            <code className="mt-4 block overflow-x-auto rounded-lg bg-muted px-3 py-2 font-mono text-xs whitespace-nowrap">
               {f.cmd}
             </code>
           </li>

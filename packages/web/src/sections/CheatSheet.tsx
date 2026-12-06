@@ -1,5 +1,5 @@
 import { EXAMPLE_CODE, EXAMPLE_RELAY } from "../site.ts";
-import { CopyButton, card, Section } from "../ui.tsx";
+import { CopyButton, card, Section } from "../ui/layout.tsx";
 
 const groups: { title: string; rows: [cmd: string, what: string][] }[] = [
   {
@@ -45,17 +45,17 @@ export function CheatSheet() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {groups.map((g) => (
           <div key={g.title} className={`${card} overflow-hidden`}>
-            <h3 className="border-b border-line bg-soft/60 px-5 py-3 text-sm font-semibold">
+            <h3 className="border-b border-border bg-muted/50 px-5 py-3 text-sm font-semibold">
               {g.title}
             </h3>
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-border">
               {g.rows.map(([cmd, what]) => (
                 <li key={cmd} className="flex items-center gap-3 py-2.5 pr-3 pl-5">
                   <div className="min-w-0 flex-1">
                     <code className="block overflow-x-auto font-mono text-[13px] whitespace-nowrap">
                       {cmd}
                     </code>
-                    <span className="text-xs text-muted">{what}</span>
+                    <span className="text-xs text-muted-foreground">{what}</span>
                   </div>
                   <CopyButton text={cmd} label={`Copy: ${cmd}`} />
                 </li>

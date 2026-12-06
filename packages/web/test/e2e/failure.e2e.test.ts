@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { WORDLIST } from "@nguirim/shared";
 import { BLOB_CAP_BYTES } from "../../src/app/download.service.ts";
 import { TOO_BIG_FOR_BROWSER, TOO_LARGE_TO_SEND, webMessage } from "../../src/app/messages.ts";
+import { TRANSPORT } from "../../src/app/progress.view.ts";
 import {
   act,
   COUNT_BLOB_URLS,
@@ -142,7 +143,7 @@ test.skipIf(!chromeAvailable)(
     await waitView(receiver, "receive-done");
     expect(
       await receiver.eval(`document.querySelector('[data-text="transport"]').textContent`),
-    ).toBe("http");
+    ).toBe(TRANSPORT.http.label);
     expect((await rx.waitDownload(20_000)).state).toBe("completed");
     expect(sha256(new Uint8Array(readFileSync(join(rx.downloadDir, "fallback.bin"))))).toBe(
       sha256(body),

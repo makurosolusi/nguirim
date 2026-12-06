@@ -1,12 +1,12 @@
 import { REPO_URL } from "../site.ts";
-import { container, Logo } from "../ui.tsx";
+import { buttonVariants } from "../ui/button.tsx";
+import { Brand, container } from "../ui/layout.tsx";
 
 const links = [
   { href: "#how", label: "How it works" },
   { href: "#features", label: "Features" },
   { href: "#commands", label: "Commands" },
   { href: "#faq", label: "FAQ" },
-  { href: "/app/", label: "Use in browser" },
 ];
 
 /** GitHub mark (inline; lucide has no brand icons). */
@@ -27,37 +27,39 @@ export function GitHubIcon({ className }: { className?: string }) {
 
 export function Header() {
   return (
-    <header className="sticky top-0 z-30 border-b border-line/70 bg-bg/80 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur-md">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:rounded-lg focus:bg-card focus:px-3 focus:py-2"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:shadow-sm"
       >
         Skip to content
       </a>
-      <nav aria-label="Main" className={`${container} flex h-16 items-center gap-6`}>
-        <a href="#top" className="flex items-center gap-2.5 font-semibold tracking-tight">
-          <Logo className="size-7 text-fg" />
-          <span className="text-lg">nguirim</span>
-        </a>
-        <ul className="ml-auto hidden items-center gap-1 text-sm text-muted md:flex">
+      <nav aria-label="Main" className={`${container} flex h-14 items-center gap-4`}>
+        <Brand href="#top" />
+        <ul className="ml-4 hidden items-center gap-1 text-sm md:flex">
           {links.map((l) => (
             <li key={l.href}>
               <a
                 href={l.href}
-                className="rounded-lg px-3 py-2 transition-colors hover:bg-soft hover:text-fg"
+                className={`${buttonVariants("ghost", "sm")} font-normal text-muted-foreground hover:text-foreground`}
               >
                 {l.label}
               </a>
             </li>
           ))}
         </ul>
-        <a
-          href={REPO_URL}
-          className="ml-auto inline-flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm font-medium transition-colors hover:bg-soft md:ml-0"
-        >
-          <GitHubIcon className="size-4" />
-          GitHub
-        </a>
+        <div className="ml-auto flex items-center gap-2">
+          <a
+            href={REPO_URL}
+            aria-label="nguirim on GitHub"
+            className={buttonVariants("ghost", "icon-sm")}
+          >
+            <GitHubIcon className="size-4" />
+          </a>
+          <a href="/app/" className={buttonVariants("default", "sm")}>
+            Open web app
+          </a>
+        </div>
       </nav>
     </header>
   );

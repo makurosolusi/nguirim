@@ -1,0 +1,110 @@
+/* shadcn/ui component classes (new-york, Tailwind v4), applied once here so the static markup
+   carries short class names; the src/ui/*.tsx components emit them. */
+@layer components {
+  .btn {
+    @apply inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap outline-none transition-all select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+  }
+  .btn-default {
+    @apply bg-primary text-primary-foreground shadow-xs hover:bg-primary/90;
+  }
+  .btn-destructive {
+    @apply bg-destructive text-white shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60;
+  }
+  .btn-outline {
+    @apply border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50;
+  }
+  .btn-secondary {
+    @apply bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80;
+  }
+  .btn-ghost {
+    @apply hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50;
+  }
+  .btn-link {
+    @apply text-primary underline-offset-4 hover:underline;
+  }
+  .btn-md {
+    @apply h-9 px-4 py-2 has-[>svg]:px-3;
+  }
+  .btn-sm {
+    @apply h-8 gap-1.5 px-3 has-[>svg]:px-2.5;
+  }
+  .btn-lg {
+    @apply h-10 px-6 has-[>svg]:px-4;
+  }
+  .btn-icon {
+    @apply size-9;
+  }
+  .btn-icon-sm {
+    @apply size-8;
+  }
+
+  .tabs-list {
+    @apply inline-flex h-9 w-fit max-w-full items-center justify-center overflow-x-auto rounded-lg bg-muted p-[3px] text-muted-foreground;
+  }
+  .tabs-trigger {
+    @apply inline-flex h-[calc(100%-1px)] flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent px-3 py-1 text-sm font-medium whitespace-nowrap text-foreground outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0;
+  }
+  .tabs-trigger:is([aria-selected="true"], [aria-pressed="true"]) {
+    @apply bg-background shadow-sm dark:border-input dark:bg-input/30 dark:text-foreground;
+  }
+
+  .input {
+    @apply flex w-full min-w-0 rounded-md border border-input bg-transparent text-base shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:aria-invalid:ring-destructive/40;
+  }
+
+  .badge {
+    @apply inline-flex w-fit shrink-0 items-center justify-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3;
+  }
+
+  .alert {
+    @apply relative grid w-full grid-cols-[0_1fr] items-start gap-y-0.5 rounded-lg border bg-card px-4 py-3 text-sm text-card-foreground has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>svg]:gap-x-3 [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current;
+  }
+  .alert-destructive {
+    @apply text-destructive;
+  }
+
+  .kbd {
+    @apply pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm bg-muted px-1 font-sans text-xs font-medium text-muted-foreground select-none;
+  }
+
+  /* Card surface without the Card layout (plain blocks), and inline code in prose. */
+  .surface {
+    @apply rounded-xl border bg-card text-card-foreground shadow-sm;
+  }
+  .code-inline {
+    @apply relative rounded bg-muted px-[0.3rem] py-[0.2rem] font-mono text-[0.875em] font-medium text-foreground;
+  }
+
+  .card {
+    @apply flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm;
+  }
+
+  /* Step timeline (app/screens.ui.tsx); state in data-state = done | current | upcoming. */
+  .steps {
+    @apply flex items-center gap-2;
+  }
+  .step {
+    @apply flex min-w-0 flex-1 items-center gap-2 last:flex-none;
+  }
+  .step-dot {
+    @apply grid size-6 shrink-0 place-items-center rounded-full border text-xs font-medium text-muted-foreground;
+  }
+  .step[data-state="done"] .step-dot {
+    @apply border-primary bg-primary text-primary-foreground;
+  }
+  .step[data-state="current"] .step-dot {
+    @apply border-primary text-foreground ring-[3px] ring-ring/30;
+  }
+  .step-label {
+    @apply hidden truncate text-xs text-muted-foreground sm:inline;
+  }
+  .step:not([data-state="upcoming"]) .step-label {
+    @apply font-medium text-foreground;
+  }
+  .step-line {
+    @apply h-px min-w-3 flex-1 bg-border;
+  }
+  .step[data-state="done"] .step-line {
+    @apply bg-primary;
+  }
+}

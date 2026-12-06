@@ -1,48 +1,83 @@
 @import "tailwindcss";
+@import "./ui/components.css";
 
-/* Semantic colour tokens; dark values follow the system preference. */
+/* shadcn/ui neutral theme (ui.shadcn.com/docs/theming); dark values follow the system preference. */
 :root {
   color-scheme: light dark;
-  --bg: #fbfaf7;
-  --fg: #16161a;
-  --muted: #55555f;
-  --line: #e4e1d9;
-  --card: #ffffff;
-  --soft: #f2f0ea;
-  --accent: #0b7348;
-  --accent-soft: #dff3e8;
-  --glow: rgb(34 197 94 / 0.18);
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  /* Status markers only (live dot, success check, warning); never decoration. */
+  --success: oklch(0.627 0.17 149);
+  --warning: oklch(0.666 0.179 58);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0a0b0d;
-    --fg: #ececef;
-    --muted: #a0a0ab;
-    --line: #24262c;
-    --card: #111317;
-    --soft: #16191e;
-    --accent: #4ade80;
-    --accent-soft: #10291b;
-    --glow: rgb(74 222 128 / 0.12);
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+    --success: oklch(0.723 0.192 149);
+    --warning: oklch(0.769 0.165 70);
   }
 }
 
 @theme inline {
-  --color-bg: var(--bg);
-  --color-fg: var(--fg);
-  --color-muted: var(--muted);
-  --color-line: var(--line);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
   --color-card: var(--card);
-  --color-soft: var(--soft);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
-  --color-accent-soft: var(--accent-soft);
-  /* The terminal is dark in both themes. */
-  --color-term: #0e1014;
-  --color-term-bar: #171a20;
-  --color-term-fg: #dde1e7;
-  --color-term-dim: #8f97a5;
-  --color-term-ok: #4ade80;
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
   --font-sans:
     ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     sans-serif;
@@ -51,15 +86,29 @@
     monospace;
 }
 
+@layer base {
+  * {
+    border-color: var(--border);
+    outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+  }
+}
+
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 5rem;
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 6px;
+/* Lucide presentation defaults, stripped from the prerendered <svg>s by build.ts. */
+svg.lucide {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* <main> takes focus only as the skip-link target; it needs no ring. */
@@ -67,16 +116,7 @@ main:focus {
   outline: none;
 }
 
-.hero-glow {
-  background:
-    radial-gradient(60% 50% at 50% 0%, var(--glow), transparent 70%),
-    radial-gradient(var(--line) 1px, transparent 1px);
-  background-size:
-    100% 100%,
-    22px 22px;
-}
-
-/* Copy buttons: swap icon on success (data-copied set by scripts/copy.ts). */
+/* Copy buttons: swap icon on success (data-copied set by copy scripts). */
 [data-copy] .icon-done,
 [data-copy][data-copied] .icon-copy {
   display: none;
@@ -85,7 +125,7 @@ main:focus {
   display: inline;
 }
 
-/* Demo: caret on the line being typed, file chip flying between the windows. */
+/* Demo: caret on the line being typed, file chip moving between the windows. */
 [data-typing]::after {
   content: "";
   display: inline-block;
@@ -93,7 +133,7 @@ main:focus {
   height: 1.1em;
   margin-left: 1px;
   vertical-align: text-bottom;
-  background: var(--color-term-ok);
+  background: currentColor;
   animation: blink 1s steps(1) infinite;
 }
 @keyframes blink {
@@ -141,30 +181,31 @@ main:focus {
   }
 }
 
-/* Live stats (sections/Live.tsx): pulsing dot, LAN share bar. */
+/* Small live dot (status marker): green with a soft pulse. */
 .live-dot {
   position: relative;
   display: inline-block;
+  flex-shrink: 0;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 9999px;
-  background: var(--accent);
+  background: var(--success);
 }
 .live-dot::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--accent);
+  background: inherit;
   animation: live-pulse 2s ease-out infinite;
 }
 @keyframes live-pulse {
   from {
     transform: scale(1);
-    opacity: 0.7;
+    opacity: 0.6;
   }
   to {
-    transform: scale(3);
+    transform: scale(2.6);
     opacity: 0;
   }
 }
@@ -173,11 +214,63 @@ main:focus {
   transition: width 1.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* FAQ chevron */
-details[open] > summary .faq-icon {
-  transform: rotate(45deg);
+/* Accordion chevron (shadcn Accordion on <details>). */
+details[open] > summary .accordion-icon {
+  transform: rotate(180deg);
 }
 summary::-webkit-details-marker {
+  display: none;
+}
+
+/* shadcn Progress on a native <progress> (setProgress drives value; no inline styles under the CSP). */
+progress.progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--primary) 20%, transparent);
+  color: var(--primary);
+}
+progress.progress::-webkit-progress-bar {
+  background: transparent;
+}
+progress.progress::-webkit-progress-value {
+  background: var(--primary);
+  border-radius: 9999px;
+  transition: width 0.2s linear;
+}
+progress.progress::-moz-progress-bar {
+  background: var(--primary);
+  border-radius: 9999px;
+}
+/* Indeterminate: a sliding segment. */
+progress.progress:indeterminate {
+  background:
+    linear-gradient(var(--primary), var(--primary)) 0 0 / 30% 100% no-repeat,
+    color-mix(in oklab, var(--primary) 20%, transparent);
+  animation: progress-slide 1.2s ease-in-out infinite;
+}
+progress.progress:indeterminate::-moz-progress-bar {
+  background: transparent;
+}
+@keyframes progress-slide {
+  from {
+    background-position:
+      -40% 0,
+      0 0;
+  }
+  to {
+    background-position:
+      140% 0,
+      0 0;
+  }
+}
+
+/* Drop-anywhere overlay (app): shown while files are dragged over the page. */
+body:not([data-over]) [data-drop-overlay] {
   display: none;
 }
 

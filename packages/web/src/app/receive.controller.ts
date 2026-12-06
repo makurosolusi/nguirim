@@ -1,25 +1,40 @@
 // Receive: code → core startReceive → text shown at once, or an offer card → Save (sink) / Decline.
-import { type ReceiveSession, startReceive, type TransferEvent } from "@nguirim/core";
+import { type ReceiveSession, startReceive } from "@nguirim/core";
 import type { Shell } from "./app.shell.ts";
+import { codeHint } from "./code.hint.ts";
 import { BLOB_CAP_BYTES, browserEnv, detectTier, openDownload } from "./download.service.ts";
 import { holdWakeLock } from "./lifecycle.service.ts";
 import { errorSentence, TOO_BIG_FOR_BROWSER, UserError } from "./messages.ts";
+import { createProgressView } from "./progress.view.ts";
 import { relayServer, webTransportEnv } from "./relay.env.ts";
+import { toast } from "./toast.view.ts";
 import { type SavePlan, saveInto, savePlan } from "./unpack.service.ts";
-import { formatBytes, setProgress, setText } from "./view.ts";
+import { formatBytes, setText } from "./view.ts";
 
 /** Text up to this size is accepted without asking and shown in the page. */
 export const TEXT_AUTO_ACCEPT_BYTES = 1024 * 1024;
+/** Errors in the code hint wait this long after the last keystroke (no shouting mid-word). */
+const HINT_ERROR_DELAY_MS = 600;
 const codeInput = () => document.querySelector("#code-input") as HTMLInputElement;
+const plural = (n: number, noun: string) => `${n.toLocaleString()} ${noun}${n === 1 ? "" : "s"}`;
 
-function onEvent(e: TransferEvent): void {
-  if (e.type === "transport") {
-    setText("transport", e.via);
-    setProgress(0);
-  } else if (e.type === "progress") {
-    setProgress(e.total ? e.bytes / e.total : 1);
-    setText("progress-text", `${formatBytes(e.bytes)} of ${formatBytes(e.total)}`);
-  }
+/** Live validation under the code input; errors show after a pause, the rest at once. */
+function bindCodeHint(input: HTMLInputElement): () => void {
+  const hint = document.querySelector("#code-hint") as HTMLElement;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const update = () => {
+    clearTimeout(timer);
+    const h = codeHint(input.value);
+    const apply = () => {
+      hint.textContent = h.text;
+      hint.dataset.tone = h.tone;
+      input.setAttribute("aria-invalid", String(h.tone === "error"));
+    };
+    if (h.tone === "error") timer = setTimeout(apply, HINT_ERROR_DELAY_MS);
+    else apply();
+  };
+  input.addEventListener("input", update);
+  return update;
 }
 
 /** Wire the Receive half of the page. */
@@ -29,6 +44,26 @@ export function bindReceive(shell: Shell): void {
   let plan: SavePlan | null = null;
   let started = 0;
   let release = () => {};
+  let progress = createProgressView();
+  const input = codeInput();
+  const refreshHint = bindCodeHint(input);
+  refreshHint(); // a share link may have prefilled the input
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter")
+      (
+        document.querySelector('[data-view="receive-idle"] [data-action="receive"]') as HTMLElement
+      ).click();
+  });
+  // Pasting a code anywhere on the Receive tab fills the input.
+  document.addEventListener("paste", (e) => {
+    const text = e.clipboardData?.getData("text").trim() ?? "";
+    if (shell.active() !== "receive" || ctrl || !text || e.target === input) return;
+    e.preventDefault();
+    shell.go("receive-idle");
+    input.value = text;
+    refreshHint();
+    input.focus();
+  });
 
   const finish = () => {
     release();
@@ -46,7 +81,12 @@ export function bindReceive(shell: Shell): void {
 
   shell.on("receive", "receive", async () => {
     if (ctrl) return;
+    if (!input.value.trim()) {
+      input.focus();
+      return toast("Type the code from the sending device first.");
+    }
     ctrl = new AbortController();
+    progress = createProgressView();
     started = Date.now();
     release = holdWakeLock();
     setText("joining", "Joining and checking the code…");
@@ -55,9 +95,9 @@ export function bindReceive(shell: Shell): void {
       const s = await startReceive({
         server: relayServer(),
         env: webTransportEnv,
-        code: codeInput().value,
+        code: input.value,
         signal: ctrl.signal,
-        onEvent,
+        onEvent: (e) => progress.onEvent(e),
       });
       session = s;
       const { kind, name, fileCount, bytes, size = bytes } = s.offer;
@@ -67,12 +107,15 @@ export function bindReceive(shell: Shell): void {
           text = await new Response(plain).text();
         });
         setText("received-text", text);
+        setText("received-count", plural(text.length, "character"));
         finish();
         return shell.go("receive-text");
       }
       plan = savePlan(s.offer); // refuses unsafe names and too many files before the card shows
       const what = kind === "text" ? "text" : `${fileCount} file${fileCount === 1 ? "" : "s"}`;
-      setText("offer", `${name} — ${what}, ${formatBytes(size)}`);
+      setText("offer", name);
+      setText("offer-meta", `${what} · ${formatBytes(size)}`);
+      setText("what", `${name} · ${what}`);
       shell.go("receive-offer");
     } catch (err) {
       await session?.reject().catch(() => undefined); // refused offer: tell the sender; best effort
@@ -93,8 +136,6 @@ export function bindReceive(shell: Shell): void {
     }
     // Called synchronously in the click: the save picker needs the user gesture.
     const opening = openDownload(p.name, p.size);
-    setProgress(0);
-    setText("progress-text", "");
     shell.go("receive-receiving");
     opening
       .then(
@@ -105,7 +146,9 @@ export function bindReceive(shell: Shell): void {
         },
       )
       .then(() => {
-        setText("receive-done", `Saved ${p.name} (${formatBytes(s.offer.size ?? s.offer.bytes)}).`);
+        const size = s.offer.size ?? s.offer.bytes;
+        setText("receive-done", `Saved ${p.name} (${formatBytes(size)}).`);
+        progress.summary("receive", p.name, size);
         finish();
         shell.go("receive-done");
       }, fail);
@@ -122,8 +165,8 @@ export function bindReceive(shell: Shell): void {
   shell.on("receive", "copy-text", () => {
     const text = document.querySelector('[data-text="received-text"]')?.textContent ?? "";
     navigator.clipboard.writeText(text).then(
-      () => setText("status", "Copied."),
-      () => setText("status", "Copy failed — select the text and copy it by hand."),
+      () => toast("Copied to the clipboard."),
+      () => toast("Copy failed — select the text and copy it by hand."),
     );
   });
 }

@@ -82,7 +82,10 @@ export function bindPicker(opts: {
     e.preventDefault();
     zone.dataset.over = "";
   });
-  zone.addEventListener("dragleave", () => delete zone.dataset.over);
+  // Moving between children fires dragleave too; only leaving the zone itself clears the mark.
+  zone.addEventListener("dragleave", (e) => {
+    if (!zone.contains(e.relatedTarget as Node | null)) delete zone.dataset.over;
+  });
   zone.addEventListener("drop", (e) => {
     e.preventDefault();
     delete zone.dataset.over;

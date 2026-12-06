@@ -1,7 +1,7 @@
-import { Plus } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { DEFAULT_RELAY, REPO_URL } from "../site.ts";
-import { Code, Section } from "../ui.tsx";
+import { Code, Section } from "../ui/layout.tsx";
 
 const faqs: { q: string; a: ReactNode }[] = [
   {
@@ -54,7 +54,7 @@ export function Faq() {
           Something missing?{" "}
           <a
             href={`${REPO_URL}/issues`}
-            className="font-medium text-fg underline underline-offset-4"
+            className="font-medium text-foreground underline underline-offset-4"
           >
             Open an issue
           </a>
@@ -62,17 +62,17 @@ export function Faq() {
         </>
       }
     >
-      <div className="divide-y divide-line border-y border-line">
+      <div>
         {faqs.map((f) => (
-          <details key={f.q} className="group">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 font-semibold">
+          <details key={f.q} className="border-b last:border-b-0">
+            <summary className="flex cursor-pointer list-none items-start justify-between gap-4 rounded-md py-4 text-left font-medium outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
               {f.q}
-              <Plus
+              <ChevronDown
                 aria-hidden="true"
-                className="faq-icon size-5 shrink-0 text-muted transition-transform"
+                className="accordion-icon size-4 shrink-0 translate-y-0.5 text-muted-foreground transition-transform duration-200"
               />
             </summary>
-            <div className="pb-5 text-muted">{f.a}</div>
+            <div className="pb-4 text-sm text-muted-foreground">{f.a}</div>
           </details>
         ))}
       </div>

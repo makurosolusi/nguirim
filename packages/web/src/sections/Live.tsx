@@ -1,6 +1,6 @@
 import { Clock, Gauge, HardDriveDownload, HouseWifi, Send, ShieldX, Users } from "lucide-react";
 import type { ReactNode } from "react";
-import { card, Section } from "../ui.tsx";
+import { card, Section } from "../ui/layout.tsx";
 
 /**
  * One live figure, filled in by scripts/stats.ts: the visible number counts up (hidden from
@@ -27,9 +27,9 @@ export function StatsStrip() {
       href="#live"
       data-stats=""
       hidden
-      className="mx-auto mt-6 flex w-fit max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-line bg-card/70 px-4 py-1.5 text-sm text-muted backdrop-blur transition-colors hover:text-fg"
+      className="mx-auto mt-6 flex w-fit max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-border bg-background px-3 py-1 text-sm text-muted-foreground shadow-xs transition-colors hover:text-foreground"
     >
-      <span className="inline-flex items-center gap-2 font-medium text-fg">
+      <span className="inline-flex items-center gap-2 font-medium text-foreground">
         <LiveDot />
         Live
       </span>
@@ -57,19 +57,22 @@ function Tile(props: {
 }) {
   return (
     <div className={`${card} flex flex-col p-6`}>
-      <dt className="flex items-center gap-2 text-sm font-medium text-muted">
-        <props.icon aria-hidden="true" className="size-4 text-accent" />
+      <dt className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+        <props.icon aria-hidden="true" className="size-4 text-muted-foreground" />
         {props.label}
       </dt>
-      <dd className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">{props.value}</dd>
+      <dd className="mt-3 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">
+        {props.value}
+      </dd>
       {props.extra}
-      <dd className="mt-auto pt-3 text-sm text-muted">{props.sub}</dd>
+      <dd className="mt-auto pt-3 text-sm text-muted-foreground">{props.sub}</dd>
     </div>
   );
 }
 
 const today = (k: string, placeholder?: string) => (
-  <span className="font-medium text-accent">
+  <span className="font-medium text-foreground">
+    {" "}
     +<Stat k={k} placeholder={placeholder} /> today
   </span>
 );
@@ -117,8 +120,8 @@ export function Live() {
           label="Sent over the LAN"
           value={<Stat k="lanShare" placeholder="0%" />}
           extra={
-            <dd aria-hidden="true" className="mt-4 h-1.5 overflow-hidden rounded-full bg-soft">
-              <span data-bar="lanShare" className="stat-bar block h-full rounded-full bg-accent" />
+            <dd aria-hidden="true" className="mt-4 h-1.5 overflow-hidden rounded-full bg-muted">
+              <span data-bar="lanShare" className="stat-bar block h-full rounded-full bg-primary" />
             </dd>
           }
           sub="of transfers never touched the relay"
@@ -141,8 +144,8 @@ export function Live() {
           }
         />
       </dl>
-      <p className="mt-6 flex gap-2 text-sm text-muted">
-        <Gauge aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
+      <p className="mt-6 flex gap-2 text-sm text-muted-foreground">
+        <Gauge aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <span>
           Average speed <Stat k="avgSpeed" placeholder="0 B/s" />, peak{" "}
           <Stat k="maxSpeed" placeholder="0 B/s" />. LAN figures are reported by the sending device.

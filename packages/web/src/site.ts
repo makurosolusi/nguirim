@@ -9,4 +9,4 @@ export const DEFAULT_RELAY = "https://nguirim.malikkurosaki.com";
 /** Placeholder relay used in self-hosting examples. */
 export const EXAMPLE_RELAY = "https://relay.example.com";
 /** Sample three-word code shown across the page. */
-export const EXAMPLE_CODE = "sapi-jambu-kuda";
+export const EXAMPLE_CODE = "sapi-kuda-kerbau";

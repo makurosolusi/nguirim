@@ -1,16 +1,18 @@
 import { Apple, Download, Monitor, Smartphone, Terminal } from "lucide-react";
 import type { ReactNode } from "react";
 import { INSTALL_COMMAND, RELEASES_URL } from "../site.ts";
-import { Code, Command, card, Section, Tabs } from "../ui.tsx";
+import { buttonVariants } from "../ui/button.tsx";
+import { Code, Command, card, Section } from "../ui/layout.tsx";
+import { Tabs } from "../ui/tabs.tsx";
 
 function Notes({ children }: { children: ReactNode }) {
-  return <ul className="mt-4 space-y-2 text-sm text-muted">{children}</ul>;
+  return <ul className="mt-4 space-y-2 text-sm text-muted-foreground">{children}</ul>;
 }
 
 function Note({ children }: { children: ReactNode }) {
   return (
     <li className="flex gap-2">
-      <span aria-hidden="true" className="mt-2 size-1 shrink-0 rounded-full bg-accent" />
+      <span aria-hidden="true" className="mt-2 size-1 shrink-0 rounded-full bg-muted-foreground" />
       <span>{children}</span>
     </li>
   );
@@ -85,7 +87,7 @@ const tabs = [
     ),
     content: (
       <div className={`${card} p-5`}>
-        <ol className="list-decimal space-y-2 pl-5 text-sm text-muted marker:text-accent">
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground marker:text-muted-foreground">
           <li>
             Download <Code>nguirim-windows-x64.exe</Code> (or <Code>-arm64.exe</Code>) from the
             latest release.
@@ -97,10 +99,7 @@ const tabs = [
             Later, <Code>nguirim update</Code> keeps it current (signed, never downgrades).
           </li>
         </ol>
-        <a
-          href={RELEASES_URL}
-          className="mt-5 inline-flex items-center gap-2 rounded-lg bg-fg px-4 py-2 text-sm font-semibold text-bg"
-        >
+        <a href={RELEASES_URL} className={`${buttonVariants()} mt-5`}>
           <Download aria-hidden="true" className="size-4" />
           Latest release
         </a>
@@ -128,13 +127,13 @@ export function Install() {
       <Tabs id="os" label="Operating system" tabs={tabs} detectOs />
       <dl className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {platforms.map(([os, arch]) => (
-          <div key={os} className="rounded-xl border border-line px-4 py-3">
+          <div key={os} className="rounded-lg border px-4 py-3">
             <dt className="text-sm font-semibold">{os}</dt>
-            <dd className="mt-0.5 font-mono text-xs text-muted">{arch}</dd>
+            <dd className="mt-0.5 font-mono text-xs text-muted-foreground">{arch}</dd>
           </div>
         ))}
       </dl>
-      <p className="mt-6 text-sm text-muted">
+      <p className="mt-6 text-sm text-muted-foreground">
         Already installed? <Code>nguirim update</Code> fetches the newest signed release.
       </p>
     </Section>

@@ -221,10 +221,10 @@ test.skipIf(!chromeAvailable)(
   "share link: hash cleared first, code prefilled, zero /v1 requests",
   async () => {
     const page = await browser.newPage();
-    await page.goto(`${relay.url}/app/#sapi-jambu-kuda`);
+    await page.goto(`${relay.url}/app/#sapi-kuda-kerbau`);
     await waitView(page, "receive-idle");
     expect(await page.eval("location.hash")).toBe("");
-    expect(await page.eval(`document.querySelector("#code-input").value`)).toBe("sapi-jambu-kuda");
+    expect(await page.eval(`document.querySelector("#code-input").value`)).toBe("sapi-kuda-kerbau");
     await Bun.sleep(500);
     expect(page.requestsMatching(/\/v1\//)).toEqual([]);
     await expectNoCsp(page);

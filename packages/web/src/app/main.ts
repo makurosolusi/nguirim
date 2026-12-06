@@ -36,7 +36,9 @@ if (!supported()) {
   bindReceive(shell);
   // A share link only prefills: nothing joins until the person taps Receive (link scanners must not).
   if (code) {
-    (document.querySelector("#code-input") as HTMLInputElement).value = code;
+    const input = document.querySelector("#code-input") as HTMLInputElement;
+    input.value = code;
+    input.dispatchEvent(new Event("input")); // runs the live code hint
     shell.switchTo("receive");
     (
       document.querySelector('[data-view="receive-idle"] [data-action="receive"]') as HTMLElement

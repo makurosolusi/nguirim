@@ -12,7 +12,7 @@ const tmp = join(root, ".build");
 
 // Inline SVG favicon (data URI): no extra request.
 const favicon = encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#16161a"/><path d="M9 22V10l14 12V10" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#171717"/><path d="M9 22V10l14 12V10" fill="none" stroke="#fafafa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 );
 const title = "nguirim: send files to any device with three words";
 const description =
@@ -38,8 +38,8 @@ const page = (o: {
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="${o.title}">
 <meta name="twitter:description" content="${o.description}">
-<meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0a0b0d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:image/svg+xml,${favicon}">
 <link rel="stylesheet" href="/src/styles.css">
 <script type="module" src="${o.script}"></script>
@@ -49,12 +49,21 @@ ${o.body}
 </body>
 </html>
 `;
-const bodyClass = "bg-bg font-sans text-fg antialiased selection:bg-accent-soft";
+const bodyClass = "bg-background font-sans text-foreground antialiased";
+
+/**
+ * Prerendered markup: lucide icons repeat the same presentation attributes on every <svg>;
+ * styles.css sets them once for `.lucide` (keeps dist/ inside its raw-size budget).
+ */
+const LUCIDE_DEFAULTS =
+  / xmlns="http:\/\/www\.w3\.org\/2000\/svg"( width="24" height="24" viewBox="0 0 24 24") fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"( class="lucide)/g;
+const render = (el: Parameters<typeof renderToStaticMarkup>[0]) =>
+  renderToStaticMarkup(el).replace(LUCIDE_DEFAULTS, "$1$2");
 const landing = page({
   title,
   description,
   script: "/src/scripts/main.ts",
-  body: renderToStaticMarkup(Landing()),
+  body: render(Landing()),
   bodyClass,
 });
 const app = page({
@@ -62,7 +71,7 @@ const app = page({
   description:
     "Send or receive files and text with a three-word code, right in the browser. End-to-end encrypted, no account.",
   script: "/src/app/main.ts",
-  body: renderToStaticMarkup(AppPage()),
+  body: render(AppPage()),
   bodyClass,
 });
 

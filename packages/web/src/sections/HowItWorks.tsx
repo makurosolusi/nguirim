@@ -1,6 +1,7 @@
 import { Cable, Globe, HouseWifi, KeyRound, Send, Terminal } from "lucide-react";
 import { EXAMPLE_CODE } from "../site.ts";
-import { Code, card, Section, Tabs } from "../ui.tsx";
+import { Code, card, Section } from "../ui/layout.tsx";
+import { Tabs } from "../ui/tabs.tsx";
 
 const steps = [
   {
@@ -60,11 +61,11 @@ function Ladder({ active }: { active: number }) {
         const state = i < active ? "Tried, unreachable" : i === active ? "Used" : "Not needed";
         const tone =
           i === active
-            ? "border-accent bg-accent-soft/60 ring-1 ring-accent"
-            : "border-line bg-card opacity-60";
+            ? "border-primary bg-muted ring-1 ring-primary"
+            : "border-dashed bg-transparent text-muted-foreground";
         return (
           <li key={r.name} className={`flex items-start gap-4 rounded-xl border p-4 ${tone}`}>
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-accent">
+            <span className="grid size-10 shrink-0 place-items-center rounded-lg border bg-muted/50">
               <r.icon aria-hidden="true" className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
@@ -73,12 +74,12 @@ function Ladder({ active }: { active: number }) {
                   {i + 1}. {r.name}
                 </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-medium ${i === active ? "bg-accent text-bg" : "bg-soft text-muted"}`}
+                  className={`rounded-md border border-transparent px-2 py-0.5 text-xs font-medium ${i === active ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"}`}
                 >
                   {state}
                 </span>
               </p>
-              <p className="mt-1 text-sm text-muted">{r.body}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{r.body}</p>
             </div>
           </li>
         );
@@ -106,28 +107,28 @@ export function HowItWorks() {
           <li key={s.title} className={`${card} relative p-6`}>
             <span
               aria-hidden="true"
-              className="absolute top-5 right-6 font-mono text-5xl font-bold text-line"
+              className="absolute top-5 right-6 font-mono text-4xl font-semibold text-muted-foreground/30"
             >
               {i + 1}
             </span>
-            <span className="grid size-11 place-items-center rounded-xl bg-accent-soft text-accent">
+            <span className="grid size-10 place-items-center rounded-lg border bg-muted/50">
               <s.icon aria-hidden="true" className="size-5" />
             </span>
             <h3 className="mt-5 text-lg font-semibold">{s.title}</h3>
-            <p className="mt-2 text-muted">{s.body}</p>
+            <p className="mt-2 text-muted-foreground">{s.body}</p>
           </li>
         ))}
       </ol>
 
       <div className="mt-16 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_1.3fr] lg:items-start">
         <div>
-          <h3 className="text-2xl font-bold tracking-tight">The transport ladder</h3>
-          <p className="mt-3 text-muted">
+          <h3 className="text-2xl font-semibold tracking-tight">The transport ladder</h3>
+          <p className="mt-3 text-muted-foreground">
             nguirim tries the fastest route first and falls back on its own. Pick a network to see
             which rung carries your data. The sender ends with <Code>via LAN</Code> or{" "}
             <Code>via relay</Code>, so you always know.
           </p>
-          <p className="mt-3 text-sm text-muted">
+          <p className="mt-3 text-sm text-muted-foreground">
             Debugging a network? <Code>NGUIRIM_TRANSPORT=lan|ws|http</Code> forces one path.
           </p>
         </div>

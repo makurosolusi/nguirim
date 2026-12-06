@@ -12,6 +12,8 @@ export interface Shell {
   switchTo(mode: Mode): void;
   /** Run `fn` on clicks of `[data-action=action]` inside a screen of `mode`. */
   on(mode: Mode, action: string, fn: () => void): void;
+  /** The visible tab. */
+  active(): Mode;
   /** True when the tab was hidden at any time since `t` (Date.now() ms). */
   hiddenSince(t: number): boolean;
 }
@@ -44,6 +46,7 @@ export function createShell(doc: Document = document): Shell {
       if (mode === active) show(state, doc);
     },
     switchTo,
+    active: () => active,
     on: (mode, action, fn) => void handlers.set(`${mode}:${action}`, fn),
     hiddenSince: (t) => lastHidden >= t,
   };
