@@ -138,8 +138,11 @@ export function swScriptUrl(trustedTypes: TrustedTypesApi | undefined): string {
     : rules.createScriptURL(SW_SCRIPT_URL);
 }
 
-/** Register the app Service Worker (scope /app/); call once on load. */
+// The CSP allows the policy to be created once; a second createPolicy would throw.
+let swUrl: string | undefined;
+
+/** Register the app Service Worker (scope /app/); safe to call again. */
 export function registerAppServiceWorker(): Promise<ServiceWorkerRegistration> {
-  const tt = (globalThis as { trustedTypes?: TrustedTypesApi }).trustedTypes;
-  return navigator.serviceWorker.register(swScriptUrl(tt), { scope: SW_SCOPE });
+  swUrl ??= swScriptUrl((globalThis as { trustedTypes?: TrustedTypesApi }).trustedTypes);
+  return navigator.serviceWorker.register(swUrl, { scope: SW_SCOPE });
 }

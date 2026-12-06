@@ -46,6 +46,10 @@
     "packages/web": {
       "name": "@nguirim/web",
       "version": "0.0.0",
+      "dependencies": {
+        "@nguirim/core": "workspace:*",
+        "@nguirim/shared": "workspace:*",
+      },
       "devDependencies": {
         "@tailwindcss/vite": "4.3.5",
         "@types/react": "19.3.3",

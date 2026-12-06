@@ -16,7 +16,8 @@ const MAX_LANDING_JS_GZIP = 25 * 1024;
 const MAX_APP_JS_GZIP = 60 * 1024;
 const MAX_SW_GZIP = 4 * 1024;
 const MAX_CSS_GZIP = 30 * 1024;
-const MAX_DIST = 250 * 1024;
+// Raw bytes of all of dist/: the app bundle with the core crypto is ~100 KB raw (~40 KB gzip).
+const MAX_DIST = 300 * 1024;
 /** The only absolute URLs allowed in the output; none of them is fetched by the page. */
 const ALLOWED_URLS = [REPO_URL, DEFAULT_RELAY, EXAMPLE_RELAY, "http://www.w3.org/2000/svg"];
 

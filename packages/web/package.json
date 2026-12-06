@@ -8,6 +8,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "bun test --pass-with-no-tests"
   },
+  "dependencies": {
+    "@nguirim/core": "workspace:*",
+    "@nguirim/shared": "workspace:*"
+  },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.3",

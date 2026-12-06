@@ -3,6 +3,7 @@ import {
   deleteRoomOnLeave,
   holdWakeLock,
   type LifecycleEnv,
+  registerAppServiceWorker,
   roomIsGone,
   swScriptUrl,
 } from "../src/app/lifecycle.service.ts";
@@ -122,4 +123,30 @@ test("the SW Trusted Types policy vouches for /app/sw.js only", () => {
     expect(() => rules[0]?.createScriptURL(bad), bad).toThrow();
   }
   expect(swScriptUrl(undefined)).toBe("/app/sw.js"); // no Trusted Types: plain string
+});
+
+test("registering the SW twice creates the Trusted Types policy once (a second createPolicy throws)", async () => {
+  const g = globalThis as Record<string, unknown>;
+  const saved = { navigator: g.navigator, trustedTypes: g.trustedTypes };
+  const urls: unknown[] = [];
+  let policies = 0;
+  g.trustedTypes = {
+    createPolicy(_: string, rules: { createScriptURL(u: string): string }) {
+      if (++policies > 1) throw new TypeError("policy already exists");
+      return rules;
+    },
+  };
+  Object.defineProperty(g, "navigator", {
+    configurable: true,
+    value: { serviceWorker: { register: async (url: unknown) => void urls.push(url) } },
+  });
+  try {
+    await registerAppServiceWorker();
+    await registerAppServiceWorker();
+    expect(urls).toEqual(["/app/sw.js", "/app/sw.js"]);
+    expect(policies).toBe(1);
+  } finally {
+    Object.defineProperty(g, "navigator", { configurable: true, value: saved.navigator });
+    g.trustedTypes = saved.trustedTypes;
+  }
 });
