@@ -65,12 +65,18 @@ export function webRoutes(
     )
     .get("/*", ({ path, request, server }) => {
       // Elysia folds `/app/` into `/app`, so the redirect lives here where the raw path is visible.
-      if (path === "/app")
-        return new Response(null, { status: 301, headers: { location: "/app/" } });
+      if (path === "/app") {
+        // 308 + no-cache: browsers cache a 301 for good, which would pin the redirect.
+        const { search } = new URL(request.url);
+        return new Response(null, {
+          status: 308,
+          headers: { location: `/app/${search}`, "cache-control": "no-cache" },
+        });
+      }
       let name = path.slice(1);
       if (name === "" || name.endsWith("/")) name += "index.html";
       // /app/dl/* only exists inside the Service Worker, never as a server file.
-      if (name.includes("..") || name.startsWith(`${APP_PREFIX}dl/`)) throw notFound();
+      if (name.split("/").includes("..") || name.startsWith(`${APP_PREFIX}dl/`)) throw notFound();
       const asset = assets(name);
       if (!asset) throw notFound();
       if (path === "/") onLandingView(request, server);

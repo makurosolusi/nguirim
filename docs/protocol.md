@@ -190,7 +190,9 @@ All `/v1` responses carry `Cache-Control: no-store`. Errors are `{"error": "<COD
 | `GET /v1/rooms/:np/ws`              | Bearer header or subprotocol | 101, WebSocket pipe                                                                                          | 400, 401, 404, 410                                                                              |
 | `GET /v1/stats`                     | none                         | 200 aggregate counters, `Cache-Control: public, max-age=15`                                                  |                                                                                                 |
 | `GET /healthz`                      | none                         | 200 `{"ok":true}`                                                                                            |                                                                                                 |
-| `GET /*`                            | none                         | Landing page                                                                                                 | 404 `{"error":"BAD_REQUEST","message":"Nothing here."}`                                         |
+| `GET /*`                            | none                         | Landing page; web pages: see below                                                                           | 404 `{"error":"BAD_REQUEST","message":"Nothing here."}`                                         |
+
+Web pages (`GET /*`): `/app` answers 308 to `/app/` (query kept) and the web app lives under `/app/`. `/app/dl/*` is always 404 (it exists only inside the Service Worker). `/app/` responses carry a strict `Content-Security-Policy` and `Cross-Origin-Opener-Policy: same-origin`; every page carries `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff`. Hashed `assets/*` are `public, max-age=31536000, immutable`; HTML and `sw.js` are `no-cache`.
 
 Rooms:
 

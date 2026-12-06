@@ -85,4 +85,25 @@ describe("WebSocket auth", () => {
     expect(res.status).toBe(403);
     expect(((await res.json()) as { error: string }).error).toBe("FORBIDDEN_ORIGIN");
   });
+
+  test("a bad Authorization header wins over a valid subprotocol token", async () => {
+    const { base, np, s } = await start();
+    const res = await fetch(`http://${base}/v1/rooms/${np}/ws`, {
+      headers: {
+        upgrade: "websocket",
+        authorization: "Bearer wrong",
+        "sec-websocket-protocol": `nguirim.v1, bearer.${s}`,
+      },
+    });
+    expect(res.status).toBe(401);
+  });
+
+  test("an old CLI upgrade with no Origin and no subprotocol still works", async () => {
+    const { base, np, r } = await start();
+    const res = await dial(`ws://${base}/v1/rooms/${np}/ws`, undefined, {
+      authorization: `Bearer ${r}`,
+    });
+    expect(res.ok).toBe(true);
+    res.ws.close();
+  });
 });

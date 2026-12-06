@@ -23,10 +23,19 @@ const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
 
 describe("web app at /app/", () => {
-  test("GET /app redirects to /app/", async () => {
+  test("GET /app redirects to /app/ with 308, no-cache, query kept", async () => {
     const res = await get("/app");
-    expect(res.status).toBe(301);
+    expect(res.status).toBe(308);
     expect(res.headers.get("location")).toBe("/app/");
+    expect(res.headers.get("cache-control")).toBe("no-cache");
+    expect((await get("/app?x=1")).headers.get("location")).toBe("/app/?x=1");
+  });
+
+  test("a..b.js is served, a .. segment is not", async () => {
+    const own = embeddedAssets([file("web/app/a..b.js", "ok", "text/javascript")], "web");
+    const { app: a } = createApp({ config: loadConfig({}), assets: (p) => own.get(p) });
+    expect((await a.handle(new Request("http://localhost/app/a..b.js"))).status).toBe(200);
+    expect((await a.handle(new Request("http://localhost/app/../a..b.js"))).status).toBe(404);
   });
 
   test("/app/ serves the embedded index with CSP, COOP and page headers", async () => {
