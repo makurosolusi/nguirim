@@ -58,12 +58,16 @@ export function Section(props: {
   className?: string;
   /** Heading on the left, content on the right (large screens). */
   split?: boolean;
+  /** Prerendered hidden; scripts/stats.ts fills it in and reveals it. */
+  live?: boolean;
 }) {
   const layout = props.split ? "grid grid-cols-1 gap-x-16 lg:grid-cols-[2fr_3fr]" : "";
   return (
     <section
       id={props.id}
       aria-labelledby={`${props.id}-title`}
+      hidden={props.live}
+      data-stats={props.live ? "" : undefined}
       className={`py-20 sm:py-28 ${props.className ?? ""}`}
     >
       <div className={`${container} ${layout}`}>

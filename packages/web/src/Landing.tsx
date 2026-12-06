@@ -6,6 +6,7 @@ import { Header } from "./sections/Header.tsx";
 import { Hero } from "./sections/Hero.tsx";
 import { HowItWorks } from "./sections/HowItWorks.tsx";
 import { Install } from "./sections/Install.tsx";
+import { Live } from "./sections/Live.tsx";
 import { Security } from "./sections/Security.tsx";
 
 /** The whole landing page; rendered once at build time, never hydrated. */
@@ -18,6 +19,7 @@ export function Landing() {
         <Install />
         <HowItWorks />
         <Security />
+        <Live />
         <Features />
         <CheatSheet />
         <Faq />

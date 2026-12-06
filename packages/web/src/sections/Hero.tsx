@@ -3,6 +3,7 @@ import { INSTALL_COMMAND, REPO_URL } from "../site.ts";
 import { Command, container } from "../ui.tsx";
 import { Demo } from "./Demo.tsx";
 import { GitHubIcon } from "./Header.tsx";
+import { StatsStrip } from "./Live.tsx";
 
 const facts = [
   { icon: Lock, text: "End-to-end encrypted" },
@@ -51,6 +52,7 @@ export function Hero() {
               </li>
             ))}
           </ul>
+          <StatsStrip />
         </div>
         <div className="mt-10 sm:mt-12">
           <Demo />

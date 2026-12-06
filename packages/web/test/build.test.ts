@@ -1,6 +1,7 @@
 import { beforeAll, expect, test } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { FIGURES } from "../src/scripts/stats.ts";
 import {
   DEFAULT_RELAY,
   EXAMPLE_CODE,
@@ -51,6 +52,16 @@ test("interactive islands have their prerendered markup", () => {
   expect(html).toContain("data-detect-os");
   expect(html.match(/<details/g)?.length ?? 0).toBeGreaterThanOrEqual(5);
   expect(html.match(/data-copy="/g)?.length ?? 0).toBeGreaterThanOrEqual(15);
+});
+
+test("live stats are prerendered hidden and use known figures", () => {
+  // Revealed only by scripts/stats.ts after a valid /v1/stats answer: no broken zeros without it.
+  expect(html).toContain('<section id="live" aria-labelledby="live-title" hidden="" data-stats=""');
+  expect(html).toMatch(/<a href="#live" data-stats="" hidden=""/);
+  expect(html.match(/data-stats=""/g)?.length).toBe(2);
+  const keys = [...html.matchAll(/data-(?:stat|bar)="([^"]*)"/g)].map((m) => m[1] ?? "");
+  expect(keys.length).toBeGreaterThanOrEqual(15);
+  for (const k of keys) expect(FIGURES[k], k).toBeDefined();
 });
 
 test("head has social meta, theme colours and an inline favicon", () => {
