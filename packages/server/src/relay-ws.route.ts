@@ -1,5 +1,6 @@
-import { type Side, WS_SERVER_CAP } from "@nguirim/shared";
+import { type Side, WS_SERVER_CAP, WS_SUBPROTOCOL } from "@nguirim/shared";
 import { Elysia } from "elysia";
+import { wsAuthorization } from "./api.http.ts";
 import type { AppContext } from "./app.route.ts";
 import type { PipeFrame, PipeSocket, Room } from "./room.store.ts";
 
@@ -62,12 +63,15 @@ export function relayWsRoutes({ store, stats }: AppContext) {
     sendPings: true,
     idleTimeout: WS_IDLE_TIMEOUT_S,
     // Reject bad tokens before the upgrade so clients get a plain JSON error.
-    beforeHandle({ request, params }) {
-      store.authenticate(params.np, request.headers.get("authorization"));
+    beforeHandle({ request, params, set }) {
+      const { authorization, offered } = wsAuthorization(request.headers);
+      store.authenticate(params.np, authorization);
+      // Bun would echo the first offered protocol (maybe the token), so pin the answer explicitly.
+      if (offered) set.headers["Sec-WebSocket-Protocol"] = WS_SUBPROTOCOL;
     },
     open(ws) {
       const { request, params } = ws.data;
-      const conn = store.authenticate(params.np, request.headers.get("authorization"));
+      const conn = store.authenticate(params.np, wsAuthorization(request.headers).authorization);
       const { pipe } = conn.room;
       const socket = rawOf(ws);
       const old = pipe.sockets[conn.side];
