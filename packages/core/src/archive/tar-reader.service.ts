@@ -26,16 +26,29 @@ export interface TarEntry {
 
 const truncated = () => unsafe("archive is truncated");
 
+type ReadResult =
+  | { done: false; value: Uint8Array }
+  | { done: true; value?: Uint8Array | undefined };
+
+/**
+ * Structural reader contract. Not `ReadableStreamDefaultReader`: bun-types and @types/node declare
+ * different read-result types for it, so which one `getReader()` returns depends on the resolved
+ * type setup. Both are assignable to this shape.
+ */
+interface ChunkReader {
+  read(): Promise<ReadResult>;
+}
+
 /** Buffers a byte stream and hands out exact-length or bounded slices. */
 class ByteReader {
   private chunks: Uint8Array[] = [];
   private buffered = 0;
   private done = false;
-  constructor(private readonly rd: Pick<ReadableStreamDefaultReader<Uint8Array>, "read">) {}
+  constructor(private readonly rd: ChunkReader) {}
 
   private async fill(): Promise<boolean> {
     if (this.done) return false;
-    let r: Awaited<ReturnType<typeof this.rd.read>>;
+    let r: ReadResult;
     try {
       r = await this.rd.read();
     } catch (cause) {
