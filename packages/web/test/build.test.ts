@@ -40,6 +40,8 @@ test("index.html is prerendered with every section", () => {
   expect(html).toContain(INSTALL_COMMAND);
   expect(html).toContain(EXAMPLE_CODE);
   expect(html).toContain(`href="${REPO_URL}"`);
+  // Skip-link target must be focusable for Safari/VoiceOver.
+  expect(html).toContain('<main id="main" tabindex="-1">');
 });
 
 test("interactive islands have their prerendered markup", () => {

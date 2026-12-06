@@ -83,7 +83,7 @@ export function initDemo(): void {
       io.disconnect();
       void play();
     },
-    { threshold: 0.35 },
+    { threshold: 0.15 },
   );
   io.observe(root);
 }

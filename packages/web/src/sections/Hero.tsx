@@ -13,22 +13,18 @@ const facts = [
 export function Hero() {
   return (
     <div id="top" className="hero-glow border-b border-line">
-      <div className={`${container} pt-16 pb-20 sm:pt-24 sm:pb-28`}>
+      <div className={`${container} pt-12 pb-20 sm:pt-16 sm:pb-28`}>
         <div className="mx-auto max-w-3xl text-center">
-          <p className="inline-flex items-center gap-2 rounded-full border border-line bg-card px-3 py-1 font-mono text-xs text-muted">
-            <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
-            files · text · clipboard · pipes
-          </p>
-          <h1 className="mt-6 text-4xl leading-[1.05] font-extrabold tracking-tight text-balance sm:text-6xl lg:text-7xl">
+          <h1 className="text-4xl leading-[1.05] font-extrabold tracking-tight text-balance sm:text-6xl lg:text-7xl">
             Send anything to any device with <span className="text-accent">three words</span>.
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg text-pretty text-muted sm:text-xl">
+          <p className="mx-auto mt-5 max-w-2xl text-lg text-pretty text-muted sm:text-xl">
             <strong className="font-semibold text-fg">nguirim</strong> moves files between your
             laptop, server and phone. You get a code like{" "}
             <code className="font-mono text-fg">sapi-jambu-kuda</code>, the other side types it, and
             the data goes straight across, encrypted end to end.
           </p>
-          <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <a
               href="#install"
               className="inline-flex h-12 items-center gap-2 rounded-xl bg-fg px-6 font-semibold text-bg transition-transform hover:-translate-y-0.5"
@@ -44,10 +40,10 @@ export function Hero() {
               Source on GitHub
             </a>
           </div>
-          <div className="mx-auto mt-6 max-w-xl text-left">
+          <div className="mx-auto mt-5 max-w-xl text-left">
             <Command cmd={INSTALL_COMMAND} label="Copy install command" />
           </div>
-          <ul className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted">
+          <ul className="mt-4 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted">
             {facts.map(({ icon: Icon, text }) => (
               <li key={text} className="inline-flex items-center gap-1.5">
                 <Icon aria-hidden="true" className="size-4 text-accent" />
@@ -56,7 +52,7 @@ export function Hero() {
             ))}
           </ul>
         </div>
-        <div className="mt-16 sm:mt-20">
+        <div className="mt-10 sm:mt-12">
           <Demo />
         </div>
       </div>
