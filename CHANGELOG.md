@@ -2,6 +2,23 @@
 
 All notable changes to nguirim are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Web client at `/app/`: send and receive in the browser with no install. Works with the CLI in both directions.
+- Live relay stats on the landing page.
+- Browsers authenticate the relay WebSocket through the `Sec-WebSocket-Protocol` header. CLIs keep using the `Authorization` header.
+
+### Changed
+
+- The relay sends `Referrer-Policy` and `X-Content-Type-Options` on every page, and a strict Content-Security-Policy on `/app/`.
+- After a broken direct connection, the sender waits up to 2 s for the receiver's failure reason, so it shows the real cause.
+
+### Fixed
+
+- The live stats no longer say "1 transfers in progress".
+
 ## [0.1.0] - 2026-12-06
 
 First release.
