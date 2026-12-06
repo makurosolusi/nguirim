@@ -34,7 +34,9 @@ export class Page {
   /** Navigate and wait for the load event. */
   async goto(url: string): Promise<void> {
     const loaded = this.b.once("Page.loadEventFired", this.sessionId);
-    await this.send("Page.navigate", { url });
+    const nav = await this.send("Page.navigate", { url });
+    // A failed navigation never fires a load event: fail now instead of hanging until the test timeout.
+    if (nav.errorText) throw new Error(`navigation to ${url} failed: ${nav.errorText}`);
     await loaded;
   }
 
@@ -151,9 +153,14 @@ export class Browser {
 
   private async connect(): Promise<void> {
     const file = join(this.profile, "DevToolsActivePort");
-    for (let i = 0; i < 200 && !existsSync(file); i++) await sleep(50);
-    if (!existsSync(file)) throw new Error("Chrome did not write DevToolsActivePort within 10 s");
-    const [port, path] = readFileSync(file, "utf8").trim().split("\n");
+    // Chrome creates the file before it writes it: wait for both lines (port, then ws path).
+    let lines: string[] = [];
+    for (let i = 0; i < 200 && lines.length < 2; i++) {
+      lines = existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : [];
+      if (lines.length < 2) await sleep(50);
+    }
+    const [port, path] = lines;
+    if (!port || !path) throw new Error("Chrome did not write DevToolsActivePort within 10 s");
     this.ws = new WebSocket(`ws://127.0.0.1:${port}${path}`);
     await new Promise<void>((ok, fail) => {
       this.ws.onopen = () => ok();
