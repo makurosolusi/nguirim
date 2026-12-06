@@ -6,14 +6,15 @@ import { b64, unb64 } from "../src/index.ts";
 const SRC = join(import.meta.dir, "../src");
 
 describe("portability", () => {
-  test("no node: imports, require or Buffer in core/src", async () => {
+  test("no node: imports, require, Buffer, process or Bun in core/src", async () => {
     const files = await Array.fromAsync(new Bun.Glob("**/*.ts").scan(SRC));
     expect(files.length).toBeGreaterThan(10);
     const hits: string[] = [];
     for (const f of files) {
       const text = await Bun.file(join(SRC, f)).text();
       for (const [i, line] of text.split("\n").entries()) {
-        if (/["']node:|\brequire\(|\bBuffer\b|\bprocess\./.test(line)) hits.push(`${f}:${i + 1}`);
+        if (/["']node:|\brequire\(|\bBuffer\b|\bprocess\.|\bBun\./.test(line))
+          hits.push(`${f}:${i + 1}`);
       }
     }
     expect(hits).toEqual([]);

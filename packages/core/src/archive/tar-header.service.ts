@@ -1,4 +1,8 @@
-/** ustar + PAX member headers for the tar stream, independent of where the bytes come from. */
+/**
+ * ustar + PAX member headers for the tar stream, independent of where the bytes come from.
+ * Callers must check each `archivePath` with `validateEntryPath` (and `PathCollisionTracker`)
+ * first, so the receiver never refuses a tree the sender accepted.
+ */
 
 import { BLOCK, headerChecksum, padTo, writeOctal } from "./tar-format.constants.ts";
 
