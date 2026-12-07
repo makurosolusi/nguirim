@@ -79,7 +79,11 @@ test.skipIf(!chromeAvailable)(
     const code = await uiSendFiles(e, page, [file(src, "big.bin", 64 * 1024 * 1024)]);
     const out = e.dir("cli-out");
     const receiver = spawnCli(e.relay, [code], out);
-    await waitView(page, "send-connected"); // joined; Esc is the pre-data cancel, the button works at any point
+    // The CLI receiver accepts at once, so "connected" is only a blink before "sending": wait for either.
+    await page.waitFor(
+      `["send-connected", "send-sending"].some((v) => document.querySelector('[data-view="' + v + '"]')?.hidden === false)`,
+      30_000,
+    );
     receiver.kill("SIGSTOP"); // the receiver stops reading: the transfer cannot finish
     await act(page, "cancel");
     await waitView(page, "send-idle");
