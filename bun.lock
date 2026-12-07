@@ -31,6 +31,10 @@
         "@noble/hashes": "2.4.0",
       },
     },
+    "packages/desktop": {
+      "name": "@nguirim/desktop",
+      "version": "0.1.0",
+    },
     "packages/server": {
       "name": "@nguirim/server",
       "version": "0.0.0",
@@ -100,6 +104,8 @@
     "@nguirim/cli": ["@nguirim/cli@workspace:packages/cli"],
 
     "@nguirim/core": ["@nguirim/core@workspace:packages/core"],
+
+    "@nguirim/desktop": ["@nguirim/desktop@workspace:packages/desktop"],
 
     "@nguirim/server": ["@nguirim/server@workspace:packages/server"],
 

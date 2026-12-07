@@ -6,6 +6,8 @@
       "!**/dist",
       "!**/node_modules",
       "!spikes",
+      "!**/src-tauri/target",
+      "!**/src-tauri/gen",
       "!PLAN",
       "!RND",
       "!bun.lock",
