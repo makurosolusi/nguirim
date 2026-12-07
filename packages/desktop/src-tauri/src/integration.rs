@@ -9,6 +9,9 @@ const INFO_PLIST: &str = include_str!("../macos/SendWithNguirim.workflow/Content
 const DOCUMENT: &str = include_str!("../macos/SendWithNguirim.workflow/Contents/document.wflow");
 const APP_PLACEHOLDER: &str = "__NGUIRIM_APP__";
 const WORKFLOW_DIR: &str = "Library/Services/Send with nguirim.workflow";
+/// `CFBundleIdentifier` in our `Info.plist`: proves a workflow with our name is ours before touching it.
+const MARKER: &str = "com.nguirim.desktop.quick-action";
+const TRANSLOCATION: &str = "AppTranslocation";
 const PBS: &str = "/System/Library/CoreServices/pbs";
 
 /// The workflow document with `app_path` inside its shell step: quoted for bash (the path sits in
@@ -37,11 +40,28 @@ fn workflow_dir() -> Result<PathBuf, String> {
     Ok(Path::new(&home).join(WORKFLOW_DIR))
 }
 
+/// Asks macOS to re-read Services in the background; a failure only delays the item until next login.
 fn refresh_services() {
-    // The Services list is cached; a failure only means the item shows up after the next login.
-    if let Err(e) = std::process::Command::new(PBS).arg("-update").status() {
-        eprintln!("nguirim: pbs -update failed: {e}");
+    std::thread::spawn(|| {
+        if let Err(e) = std::process::Command::new(PBS).arg("-update").status() {
+            eprintln!("nguirim: pbs -update failed: {e}");
+        }
+    });
+}
+
+/// True when `dir` is a real folder (not a symlink) whose `Info.plist` carries our marker.
+fn is_ours(dir: &Path) -> bool {
+    dir.symlink_metadata().is_ok_and(|m| m.is_dir())
+        && std::fs::read_to_string(dir.join("Contents/Info.plist")).is_ok_and(|p| p.contains(MARKER))
+}
+
+/// Removes our workflow; a foreign one with the same name stays. True when something was removed.
+fn remove_at(dir: &Path) -> Result<bool, String> {
+    if !is_ours(dir) {
+        return Ok(false);
     }
+    std::fs::remove_dir_all(dir).map_err(|e| format!("remove the Quick Action: {e}"))?;
+    Ok(true)
 }
 
 /// Writes `file` only when its content differs; true when it changed.
@@ -54,6 +74,9 @@ fn write_if_changed(file: &Path, content: &str) -> Result<bool, String> {
 }
 
 fn install_at(dir: &Path, app: &Path) -> Result<bool, String> {
+    if dir.symlink_metadata().is_ok() && !is_ours(dir) {
+        return Err("a different Quick Action named \"Send with nguirim\" already exists".into());
+    }
     let contents = dir.join("Contents");
     std::fs::create_dir_all(&contents).map_err(|e| format!("create the Quick Action folder: {e}"))?;
     let app = app.to_str().ok_or("the app path is not valid UTF-8")?;
@@ -65,7 +88,11 @@ fn install_at(dir: &Path, app: &Path) -> Result<bool, String> {
 #[cfg(target_os = "macos")]
 fn app_bundle() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("find the app: {e}"))?;
-    bundle_of(&exe).ok_or_else(|| "the Quick Action needs the installed app, not a dev build".into())
+    let app = bundle_of(&exe).ok_or("the Quick Action needs the installed app, not a dev build")?;
+    if app.to_string_lossy().contains(TRANSLOCATION) {
+        return Err("Move nguirim to Applications first, then turn this on".into());
+    }
+    Ok(app)
 }
 
 /// Installs or removes the Quick Action.
@@ -75,8 +102,8 @@ pub fn set_finder_action(on: bool) -> Result<(), String> {
     let dir = workflow_dir()?;
     if on {
         install_at(&dir, &app_bundle()?)?;
-    } else if dir.exists() {
-        std::fs::remove_dir_all(&dir).map_err(|e| format!("remove the Quick Action: {e}"))?;
+    } else {
+        remove_at(&dir)?;
     }
     refresh_services();
     Ok(())
@@ -92,7 +119,7 @@ pub fn set_finder_action(_on: bool) -> Result<(), String> {
 #[cfg(target_os = "macos")]
 pub fn refresh_on_launch(_app: &AppHandle) {
     let (Ok(dir), Ok(app)) = (workflow_dir(), app_bundle()) else { return };
-    if !dir.exists() {
+    if !is_ours(&dir) {
         return;
     }
     match install_at(&dir, &app) {
@@ -124,6 +151,36 @@ mod tests {
         let exe = Path::new("/Applications/nguirim.app/Contents/MacOS/nguirim-desktop");
         assert_eq!(bundle_of(exe), Some(PathBuf::from("/Applications/nguirim.app")));
         assert_eq!(bundle_of(Path::new("/x/target/debug/nguirim-desktop")), None);
+    }
+
+    #[test]
+    fn foreign_workflows_are_never_touched_but_ours_is_removed() {
+        let root = std::env::temp_dir().join(format!("nguirim-own-{}", std::process::id()));
+        let foreign = root.join("foreign.workflow");
+        std::fs::create_dir_all(foreign.join("Contents")).unwrap();
+        std::fs::write(foreign.join("Contents/Info.plist"), "not ours").unwrap();
+        assert!(!remove_at(&foreign).unwrap());
+        assert!(install_at(&foreign, Path::new("/A/nguirim.app")).is_err());
+        assert_eq!(std::fs::read_to_string(foreign.join("Contents/Info.plist")).unwrap(), "not ours");
+        let ours = root.join("ours.workflow");
+        install_at(&ours, Path::new("/A/nguirim.app")).unwrap();
+        assert!(is_ours(&ours));
+        assert!(remove_at(&ours).unwrap());
+        assert!(!ours.exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_with_our_name_is_not_ours() {
+        let root = std::env::temp_dir().join(format!("nguirim-sym-{}", std::process::id()));
+        let real = root.join("real.workflow");
+        install_at(&real, Path::new("/A/nguirim.app")).unwrap();
+        let link = root.join("link.workflow");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert!(!is_ours(&link));
+        assert!(!remove_at(&link).unwrap() && real.exists());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

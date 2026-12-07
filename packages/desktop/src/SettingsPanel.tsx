@@ -55,14 +55,11 @@ export function SettingsPanel() {
         <SwitchRow id="launchAtLogin" label="Launch at login">
           Start nguirim quietly in the menu bar or tray when you log in, ready to receive.
         </SwitchRow>
-        <SwitchRow
-          id="finderAction"
-          label={<span data-text="finder-label">Send with nguirim in Finder</span>}
-        >
-          Adds “Send with nguirim” when you right-click files (Quick Actions on a Mac). It only
-          fills in the Send list; nothing is sent until you press Send. On a Mac, if it does not
-          show up, tick it under System Settings → Keyboard → Keyboard Shortcuts → Services → Files
-          and Folders, or use Open With → nguirim.
+        <SwitchRow id="finderAction" label="Send with nguirim in Finder">
+          Adds “Send with nguirim” when you right-click files (Quick Actions). nguirim must be in
+          your Applications folder. It only fills in the Send list; nothing is sent until you press
+          Send. If it does not show up, tick it under System Settings → Keyboard → Keyboard
+          Shortcuts → Services → Files and Folders, or use Open With → nguirim.
         </SwitchRow>
       </Group>
       <Group title="Local network">

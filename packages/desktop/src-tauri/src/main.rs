@@ -35,7 +35,12 @@ fn main() {
     // macOS routes those through `RunEvent::Opened`.
     #[cfg(not(target_os = "macos"))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-        launch::deliver(app, launch::parse(argv.into_iter().skip(1)).send);
+        let paths = launch::valid_paths(launch::parse(argv.into_iter().skip(1)).send);
+        if paths.is_empty() {
+            window::open(app, None); // a plain second launch just brings the window forward
+        } else {
+            launch::deliver(app, paths);
+        }
     }));
     builder
         .plugin(tauri_plugin_shell::init())

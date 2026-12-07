@@ -54,6 +54,9 @@ pub fn valid_paths(raw: impl IntoIterator<Item = String>) -> Vec<String> {
         .collect()
 }
 
+/// Most paths held while the UI starts; more are dropped (a runaway caller must not grow memory).
+const MAX_QUEUED: usize = 1000;
+
 /// Paths waiting for the UI to be ready to hear `prefill`.
 #[derive(Default)]
 pub struct Prefill {
@@ -62,8 +65,25 @@ pub struct Prefill {
 }
 
 impl Prefill {
+    /// Queues `paths` (deduped, capped at [`MAX_QUEUED`]); returns whether the UI is ready to receive them.
+    fn push(&self, paths: Vec<String>) -> bool {
+        let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
+        for p in paths {
+            if q.len() < MAX_QUEUED && !q.contains(&p) {
+                q.push(p);
+            }
+        }
+        self.ready.load(Ordering::SeqCst)
+    }
+
     fn take(&self) -> Vec<String> {
         std::mem::take(&mut *self.queue.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// The UI reported `ui_ready`: it listens now. Returns what was queued.
+    fn mark_ready(&self) -> Vec<String> {
+        self.ready.store(true, Ordering::SeqCst);
+        self.take()
     }
 
     /// The window was destroyed: the next one must report `ui_ready` again before it gets events.
@@ -72,30 +92,30 @@ impl Prefill {
     }
 }
 
-fn flush(app: &AppHandle) {
-    let paths = app.state::<Prefill>().take();
+fn emit(app: &AppHandle, paths: Vec<String>) {
     if !paths.is_empty() {
+        let _ = app.emit_to(window::MAIN, "navigate", serde_json::json!({ "to": "send" }));
         let _ = app.emit_to(window::MAIN, "prefill", serde_json::json!({ "paths": paths }));
     }
 }
 
 /// Called from `ui_ready`: the UI listens now, so deliver what was queued.
 pub fn on_ui_ready(app: &AppHandle) {
-    app.state::<Prefill>().ready.store(true, Ordering::SeqCst);
-    flush(app);
+    emit(app, app.state::<Prefill>().mark_ready());
 }
 
-/// Validates `raw`, shows the window and pre-fills the Send list (queued until the UI is ready).
+/// Validates `raw` and pre-fills the Send list. A ready window is shown and filled at once; otherwise
+/// the paths wait for `ui_ready`, which also reveals the window (no early show, no white flash).
 pub fn deliver(app: &AppHandle, raw: Vec<String>) {
     let paths = valid_paths(raw);
     if paths.is_empty() {
         return;
     }
-    let state = app.state::<Prefill>();
-    state.queue.lock().unwrap_or_else(|e| e.into_inner()).extend(paths);
-    window::open(app, Some("send"));
-    if state.ready.load(Ordering::SeqCst) {
-        flush(app);
+    if app.state::<Prefill>().push(paths) {
+        window::open(app, None);
+        emit(app, app.state::<Prefill>().take());
+    } else if app.get_webview_window(window::MAIN).is_none() {
+        window::open(app, None);
     }
 }
 
@@ -163,6 +183,30 @@ mod tests {
         let s = link.to_str().unwrap().to_string();
         assert_eq!(valid_paths([s.clone()]), vec![s]);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn queue_dedupes_caps_and_waits_for_ready() {
+        let q = Prefill::default();
+        assert!(!q.push(vec!["/a".into(), "/a".into(), "/b".into()]));
+        assert!(!q.push(vec!["/b".into()]));
+        assert_eq!(q.mark_ready(), vec!["/a".to_string(), "/b".to_string()]);
+        assert!(q.push(vec!["/c".into()])); // ready now: caller flushes at once
+        assert_eq!(q.take(), vec!["/c".to_string()]);
+        assert!(q.take().is_empty());
+        q.push((0..MAX_QUEUED + 50).map(|i| format!("/p{i}")).collect());
+        assert_eq!(q.take().len(), MAX_QUEUED);
+    }
+
+    #[test]
+    fn a_destroyed_window_is_not_ready_until_it_reports_again() {
+        let q = Prefill::default();
+        q.mark_ready();
+        assert!(q.push(vec!["/a".into()]));
+        q.window_gone();
+        assert!(!q.push(vec!["/b".into()]));
+        q.mark_ready();
+        assert!(q.push(vec![]));
     }
 
     #[test]

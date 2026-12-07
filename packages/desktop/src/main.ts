@@ -53,7 +53,8 @@ async function boot(ipc: Ipc): Promise<void> {
 
   setText("mod", mac ? "⌘" : "Ctrl");
   setText("reveal-label", revealLabel(ua));
-  setText("finder-label", mac ? "Send with nguirim in Finder" : "Send with nguirim in Explorer");
+  // The Quick Action is macOS only; Windows gets its Explorer verb from the installer.
+  if (!mac) $<HTMLElement>("#set-finderAction")?.parentElement?.setAttribute("hidden", "");
 
   // Send tab.
   const textArea = $<HTMLTextAreaElement>("#send-text");
