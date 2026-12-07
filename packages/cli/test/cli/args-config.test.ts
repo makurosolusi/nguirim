@@ -28,6 +28,14 @@ describe("parseCli", () => {
     });
   });
 
+  test("bridge is a subcommand that needs no arguments", () => {
+    expect(parseCli(["bridge"])).toMatchObject({ command: "bridge", positionals: [] });
+    expect(parseCli(["-s", "http://h", "bridge"])).toMatchObject({
+      command: "bridge",
+      server: "http://h",
+    });
+  });
+
   test("flags parse in any position", () => {
     const p = parseCli([
       "send",
