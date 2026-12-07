@@ -7,6 +7,13 @@ mod tray;
 mod window;
 
 use std::time::Instant;
+use tauri::Manager;
+
+/// Tray-resident rule: only "the last window closed" keeps the app alive. An explicit exit code
+/// (tray Quit) or a quit with windows still open (Cmd+Q, Dock Quit, logout) really quits.
+fn keep_alive(code: Option<i32>, open_windows: usize) -> bool {
+    code.is_none() && open_windows == 0
+}
 
 fn main() {
     if std::env::args().any(|a| a == "--self-test") {
@@ -29,11 +36,24 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build the nguirim desktop app")
         .run(|app, event| match event {
-            // Tray-resident: closing the last window must not quit; only an explicit exit(code) does.
-            tauri::RunEvent::ExitRequested { api, code, .. } if code.is_none() => {
+            tauri::RunEvent::ExitRequested { api, code, .. }
+                if keep_alive(code, app.webview_windows().len()) =>
+            {
                 api.prevent_exit()
             }
             tauri::RunEvent::Exit => bridge::kill_all(app),
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::keep_alive;
+
+    #[test]
+    fn only_closing_the_last_window_keeps_the_app_alive() {
+        assert!(keep_alive(None, 0));
+        assert!(!keep_alive(None, 1)); // Cmd+Q / Dock Quit / logout
+        assert!(!keep_alive(Some(0), 0)); // tray Quit
+    }
 }

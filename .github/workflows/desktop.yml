@@ -17,7 +17,7 @@ jobs:
       matrix:
         include:
           - { os: macos-14, target: darwin-arm64, selftest: true }
-          - { os: macos-13, target: darwin-x64, selftest: true }
+          - { os: macos-15-intel, target: darwin-x64, selftest: true }
           - { os: windows-latest, target: windows-x64, selftest: true }
           - { os: ubuntu-22.04, target: linux-x64, selftest: false }
     runs-on: ${{ matrix.os }}

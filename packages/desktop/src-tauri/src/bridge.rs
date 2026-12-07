@@ -28,6 +28,14 @@ impl Bridges {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Forgets the transfer if it is still the same process.
+    fn remove_if(&self, id: &str, pid: u32) {
+        let mut map = self.lock();
+        if map.get(id).is_some_and(|e| e.pid == pid) {
+            map.remove(id);
+        }
+    }
+
     /// Kills the transfer only if it is still the same process (ids may be reused later).
     fn kill_if(&self, id: &str, pid: u32) {
         let entry = {
@@ -137,23 +145,30 @@ pub fn transfer_start(
         .spawn()
         .map_err(|e| format!("start sidecar {SIDECAR}: {e}"))?;
     let mut entry = Entry { pid: child.pid(), child };
-    write(&mut entry, &command_line)?;
+    if let Err(e) = write(&mut entry, &command_line) {
+        let _ = entry.child.kill();
+        return Err(e);
+    }
+    let pid = entry.pid;
     state.lock().insert(id.clone(), entry);
 
     tauri::async_runtime::spawn(async move {
+        // None until Terminated arrives; the channel can also close without it.
+        let mut code = None;
         while let Some(ev) = rx.recv().await {
             match route(ev) {
                 Routed::Line(line) => {
                     let _ = app.emit("bridge", LinePayload { id: &id, line: &line });
                 }
-                Routed::Exit(code) => {
-                    app.state::<Bridges>().lock().remove(&id);
-                    let _ = app.emit("bridge-exit", ExitPayload { id: &id, code });
+                Routed::Exit(c) => {
+                    code = c;
                     break;
                 }
                 Routed::Ignore => {}
             }
         }
+        app.state::<Bridges>().remove_if(&id, pid);
+        let _ = app.emit("bridge-exit", ExitPayload { id: &id, code });
     });
     Ok(())
 }

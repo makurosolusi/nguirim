@@ -37,7 +37,7 @@ fn first_line() -> Result<String, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("spawn {}: {e}", path.display()))?;
+        .map_err(|e| format!("spawn sidecar: {e}"))?;
     let stdout = child.stdout.take().ok_or("sidecar stdout not captured")?;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
