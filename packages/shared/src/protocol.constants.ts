@@ -55,3 +55,5 @@ export const OFFLINE_MAX_PENDING = 8;
 export const OFFLINE_PAKE_IDLE_MS = 5000;
 /** Wrong codes per code (sender total, receiver total) before it is given up. */
 export const OFFLINE_MAX_FAILURES = 3;
+/** With offline on, a relay that has not answered in this time counts as unreachable. */
+export const OFFLINE_RELAY_TIMEOUT_MS = 4000;

@@ -6,6 +6,7 @@ import { type BridgeEvent, type PlanItem, TransferError } from "@nguirim/core";
 import { createTarStream, planTar } from "../archive/tar-writer.service.ts";
 import { spoolFromBytes } from "../io/stdin.service.ts";
 import { defaultOfflineNet } from "../offline/offline-discovery.service.ts";
+import { boundedRelaySend } from "../offline/offline-relay.service.ts";
 import { offlineSendRendezvous } from "../offline/offline-rendezvous.service.ts";
 import type { OfferInfo, SendSession } from "../transport/transport.env.ts";
 import type { Job } from "./bridge.protocol.ts";
@@ -15,12 +16,13 @@ type SendCommand = ({ paths: string[] } | { text: string }) & { offline?: boolea
 
 /**
  * Opens the sender session and announces its code. With `offline`, a relay that cannot be reached
- * (NETWORK) falls back to the offline rendezvous on the local network.
+ * (NETWORK, or no answer within OFFLINE_RELAY_TIMEOUT_MS) falls back to the offline rendezvous.
  */
 async function openSession(cmd: SendCommand, job: Job): Promise<SendSession> {
   const opts = { server: job.server, onEvent: job.onEvent, signal: job.signal };
   try {
-    const session = await job.transport.startSend(opts);
+    const relay = cmd.offline ? { ...opts, rendezvous: boundedRelaySend() } : opts;
+    const session = await job.transport.startSend(relay);
     job.emitter.emit({ t: "code", code: session.code, offline: false });
     return session;
   } catch (err) {

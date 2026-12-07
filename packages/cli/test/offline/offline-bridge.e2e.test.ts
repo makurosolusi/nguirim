@@ -5,22 +5,32 @@
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { OFFLINE_RELAY_TIMEOUT_MS } from "@nguirim/shared";
 import { sha256File, startBridge } from "../bridge/bridge.harness.ts";
-import { unforcedTransport } from "./offline.harness.ts";
 
 const TEST_MS = 60_000;
 const MIB = 1024 * 1024;
 const UNREACHABLE = new URL("http://127.0.0.1:1/"); // test-only: nothing listens on port 1
 
-unforcedTransport();
+/** Well under the 60 s request timeout a hanging relay would otherwise cost. */
+const FALLBACK_MAX_MS = OFFLINE_RELAY_TIMEOUT_MS + 5000;
 
 let work: string;
+/** A "relay" that accepts TCP connections and never answers. */
+const held: Socket[] = [];
+const hanging = createServer((s) => void held.push(s));
+let HANGING: URL;
 beforeAll(async () => {
   work = await mkdtemp(join(tmpdir(), "nguirim-offline-e2e-"));
+  await new Promise<void>((r) => hanging.listen(0, "127.0.0.1", r));
+  HANGING = new URL(`http://127.0.0.1:${(hanging.address() as { port: number }).port}/`);
 });
 afterAll(async () => {
+  for (const s of held) s.destroy();
+  hanging.close();
   await rm(work, { recursive: true, force: true });
 });
 
@@ -76,3 +86,37 @@ test("offline receive with nobody on the network falls back to the relay", async
   expect(b.events.some((e) => e.t === "mode")).toBe(false);
   expect(await b.exit).toBe(1);
 });
+
+test(
+  "offline sender with a relay that never answers falls back within the offline relay timeout",
+  async () => {
+    const start = Date.now();
+    const a = startBridge({ server: HANGING });
+    a.send({ t: "send", text: "hello offline", offline: true });
+    const code = await a.waitFor("code");
+    expect(code.offline).toBe(true);
+    expect(Date.now() - start).toBeLessThan(FALLBACK_MAX_MS);
+    expect(held.length).toBeGreaterThan(0); // the relay really was tried
+    const b = startBridge({ server: HANGING });
+    b.send({ t: "receive", code: code.code, dest: work, offline: true });
+    await b.waitFor("offer");
+    b.send({ t: "accept" });
+    expect(await b.waitFor("done")).toMatchObject({ text: "hello offline", via: "lan" });
+    expect(await a.exit).toBe(0);
+    expect(await b.exit).toBe(0);
+  },
+  TEST_MS,
+);
+
+test(
+  "offline receiver with nobody nearby and a hanging relay fails fast with NETWORK",
+  async () => {
+    const start = Date.now();
+    const b = startBridge({ server: HANGING });
+    b.send({ t: "receive", code: "sapi-kuda-kerbau", dest: work, offline: true });
+    expect(await b.waitFor("error")).toMatchObject({ code: "NETWORK", fatal: true });
+    expect(Date.now() - start).toBeLessThan(FALLBACK_MAX_MS);
+    expect(await b.exit).toBe(1);
+  },
+  TEST_MS,
+);

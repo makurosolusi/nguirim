@@ -8,6 +8,7 @@ import { extractTar, hasFreeSpace, writeFully } from "../archive/extract.service
 import { CliError, stripControl } from "../io/exit.service.ts";
 import { formatBytes } from "../io/format.view.ts";
 import { discover } from "../offline/offline-discovery.service.ts";
+import { boundedRelayReceive } from "../offline/offline-relay.service.ts";
 import { offlineReceiveRendezvous } from "../offline/offline-rendezvous.service.ts";
 import { cliTransportEnv, type ReceiveSession } from "../transport/transport.env.ts";
 import { type Job, MAX_TEXT_BYTES, whenAborted } from "./bridge.protocol.ts";
@@ -21,7 +22,8 @@ const MAX_RENAME_ATTEMPTS = 10_000;
 
 /**
  * Opens the receiver session. With `offline`, discovery on the local network runs first
- * (OFFLINE_DISCOVERY_MS); no sender found, or none reachable (NETWORK), falls back to the relay.
+ * (OFFLINE_DISCOVERY_MS); no sender found, or none reachable (NETWORK), falls back to the relay,
+ * which then gets OFFLINE_RELAY_TIMEOUT_MS to answer.
  */
 async function openSession(cmd: ReceiveCommand, job: Job): Promise<ReceiveSession> {
   const { nameplate, password } = parseCode(cmd.code);
@@ -48,7 +50,9 @@ async function openSession(cmd: ReceiveCommand, job: Job): Promise<ReceiveSessio
       }
     }
   }
-  return job.transport.startReceive(opts);
+  return job.transport.startReceive(
+    cmd.offline ? { ...opts, rendezvous: boundedRelayReceive() } : opts,
+  );
 }
 
 /** Reports `lan unreachable` when the sender offered LAN addresses but none answered (real transport only). */
