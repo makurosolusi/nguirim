@@ -55,7 +55,7 @@ describe("parseCommand", () => {
     });
     expect(ok({ t: "send", text: "hi" })).toMatchObject({ ok: true, cmd: { offline: false } });
     expect(ok({ t: "receive", code: "a-b-c", dest: "/d" })).toMatchObject({ ok: true });
-    expect(ok({ t: "plan", paths: ["C:\\x"] })).toMatchObject({ ok: true });
+    expect(ok({ t: "plan", paths: ["/x"] })).toMatchObject({ ok: true });
     for (const t of ["accept", "decline", "cancel", "probe"] as const)
       expect(ok({ t })).toEqual({ ok: true, cmd: { t } });
   });
@@ -226,7 +226,7 @@ describe("bridge process (fake transport)", () => {
 
   test("an oversized stdin line is fatal BAD_COMMAND, exit 2", async () => {
     const b = startBridge({ server, transport: abortable(createFakeTransport().transport) });
-    b.send("x".repeat(4 * 1024 * 1024 + 10));
+    b.send("x".repeat(8 * 1024 * 1024 + 10));
     expect(await b.waitFor("error")).toMatchObject({ code: "BAD_COMMAND", fatal: true });
     expect(await b.exit).toBe(2);
   });

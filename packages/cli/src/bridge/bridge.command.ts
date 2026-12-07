@@ -39,6 +39,7 @@ export async function runBridge(ctx: CommandCtx): Promise<number> {
     signal: abort.signal,
     decision,
     via: () => via,
+    log: (message) => ctx.err.write(`nguirim: ${message}\n`),
     onEvent(e) {
       if (e.type === "transport") via = e.via;
       emitter.transfer(e);
@@ -81,8 +82,10 @@ export async function runBridge(ctx: CommandCtx): Promise<number> {
           continue;
         }
         const cmd = parsed.cmd;
-        if (cmd.t === "cancel") abort.abort();
-        else if (cmd.t === "accept" || cmd.t === "decline") {
+        if (cmd.t === "cancel") {
+          abort.abort();
+          if (!running) resolveExit(EXIT_OK);
+        } else if (cmd.t === "accept" || cmd.t === "decline") {
           if (decision.isOpen()) decision.answer(cmd.t === "accept");
           else reject(`${cmd.t} before an offer`);
         } else if (running) {

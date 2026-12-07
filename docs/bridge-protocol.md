@@ -7,11 +7,11 @@ The desktop app talks to the CLI through `nguirim-cli [-s <relay>] bridge`. Type
 ## Transport and lifetime
 
 - Rust spawns the CLI as a sidecar; the webview has no shell permission.
-- UTF-8 JSON, one object per line. stdin lines are capped at 4 MiB (longer: fatal `BAD_COMMAND`).
+- UTF-8 JSON, one object per line. stdin lines are capped at 8 MiB (longer: fatal `BAD_COMMAND`).
 - stdout carries events only. stderr carries logs without paths, names or text.
 - One transfer per process. `plan` and `probe` are one-shot.
 - Exit codes: `0` after `done`, `1` after a fatal `error`, `2` on protocol violation (a stdin line over
-  4 MiB, or a second `send`/`receive`/`plan`/`probe` while one is running; both emit a fatal `BAD_COMMAND`).
+  8 MiB, or a second `send`/`receive`/`plan`/`probe` while one is running; both emit a fatal `BAD_COMMAND`).
   Malformed JSON, invalid fields, an unknown `t` or `accept`/`decline` before an offer give a non-fatal
   `BAD_COMMAND` and the bridge keeps running.
 - stdin EOF is treated as `cancel`. Rust kills the process if it has not exited 3 s after `cancel`.

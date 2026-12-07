@@ -47,7 +47,11 @@ function watchLan(job: Job): () => void {
 }
 
 /** Writes a long text as `text.txt` in dest without overwriting; returns the final path. */
-async function saveText(plain: ReadableStream<Uint8Array>, dest: string): Promise<string> {
+export async function saveText(
+  plain: ReadableStream<Uint8Array>,
+  dest: string,
+  linkFile: typeof link = link, // injectable so tests can simulate a filesystem without hard links
+): Promise<string> {
   await mkdir(dest, { recursive: true });
   const tmp = await mkdtemp(join(dest, TMP_PREFIX));
   try {
@@ -61,11 +65,16 @@ async function saveText(plain: ReadableStream<Uint8Array>, dest: string): Promis
     for (let n = 0; n < MAX_RENAME_ATTEMPTS; n++) {
       const target = join(dest, `${TEXT_FILE}${n === 0 ? "" : ` (${n})`}${TEXT_EXT}`);
       try {
-        await link(part, target);
+        await linkFile(part, target);
       } catch (e) {
         const code = (e as NodeJS.ErrnoException).code;
         if (code === "EEXIST") continue;
-        await copyFile(part, target, constants.COPYFILE_EXCL); // filesystem without hard links
+        try {
+          await copyFile(part, target, constants.COPYFILE_EXCL); // filesystem without hard links
+        } catch (copyErr) {
+          if ((copyErr as NodeJS.ErrnoException).code === "EEXIST") continue;
+          throw copyErr;
+        }
       }
       await unlink(part);
       return target;
@@ -117,9 +126,13 @@ export async function runBridgeReceive(cmd: ReceiveCommand, job: Job): Promise<D
       items =
         offer.kind === "text"
           ? [await saveText(plain, cmd.dest)]
-          : (await extractTar(plain, cmd.dest, { maxBytes: offer.bytes, force: false })).items.map(
-              (name) => join(cmd.dest, name),
-            );
+          : (
+              await extractTar(plain, cmd.dest, {
+                maxBytes: offer.bytes,
+                force: false,
+                warn: () => job.log("could not clean a temporary folder"),
+              })
+            ).items.map((name) => join(cmd.dest, name));
     });
     return withVia(job, { t: "done", items });
   } finally {

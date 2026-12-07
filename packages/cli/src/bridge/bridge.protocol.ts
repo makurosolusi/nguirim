@@ -1,12 +1,13 @@
 /** JSON-lines plumbing of the desktop bridge: line reader, command parser, ordered emitter, job context. */
 
+import { isAbsolute } from "node:path";
 import type { BridgeCommand, BridgeErrorCode, BridgeEvent } from "@nguirim/core";
 import { ERROR_INFO } from "@nguirim/shared";
 import { describeError } from "../io/exit.service.ts";
 import type { TransferEvent, Transport } from "../transport/transport.env.ts";
 
-/** stdin lines longer than this are a protocol violation. */
-export const MAX_LINE_BYTES = 4 * 1024 * 1024;
+/** stdin lines longer than this are a protocol violation; fits a 1 MiB text even when JSON-escaped (6x). */
+export const MAX_LINE_BYTES = 8 * 1024 * 1024;
 /** Largest text sent or returned inline. */
 export const MAX_TEXT_BYTES = 1024 * 1024;
 /** Minimum spacing of non-final `progress` events. */
@@ -45,7 +46,7 @@ export type Parsed = { ok: true; cmd: BridgeCommand } | { ok: false; message: st
 const bad = (message: string): Parsed => ({ ok: false, message });
 const isStrings = (v: unknown): v is string[] =>
   Array.isArray(v) && v.length > 0 && v.every((p) => typeof p === "string" && p !== "");
-const isAbs = (p: string) => p.startsWith("/") || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith("\\\\");
+const isAbs = isAbsolute;
 
 /** Validates one stdin line into a command; failures become non-fatal `BAD_COMMAND` messages. */
 export function parseCommand(line: string): Parsed {
@@ -167,6 +168,8 @@ export interface Job {
   decision: Decision;
   /** Transport the data went over, once reported. */
   via(): "lan" | "ws" | "http" | undefined;
+  /** Path-free stderr log line. */
+  log(message: string): void;
   /** Event callback for the transport: records `via` and forwards to the emitter. */
   onEvent(e: TransferEvent): void;
 }

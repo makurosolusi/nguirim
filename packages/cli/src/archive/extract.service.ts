@@ -47,6 +47,8 @@ export interface ExtractOptions {
   force: boolean;
   /** Maximum number of entries (default 100000). */
   maxEntries?: number;
+  /** Sink for non-fatal cleanup warnings (their text contains paths); default `console.warn`. */
+  warn?: (message: string) => void;
 }
 
 /** True when the filesystem holding `dir` (or its nearest existing parent) has at least `bytes` free. */
@@ -158,7 +160,7 @@ export async function writeFully(
 }
 
 /** Removes `.nguirim-tmp-*` dirs older than an hour left behind by crashed runs; never throws. */
-async function sweepStaleTmp(destDir: string): Promise<void> {
+async function sweepStaleTmp(destDir: string, warn: (m: string) => void): Promise<void> {
   try {
     for (const name of await readdir(destDir)) {
       if (!name.startsWith(TMP_PREFIX)) continue;
@@ -167,15 +169,15 @@ async function sweepStaleTmp(destDir: string): Promise<void> {
         await rm(p, { recursive: true, force: true });
     }
   } catch (err) {
-    console.warn(`could not sweep stale temp dirs in ${destDir}: ${(err as Error).message}`);
+    warn(`could not sweep stale temp dirs in ${destDir}: ${(err as Error).message}`);
   }
 }
 
-async function removeTmp(tmp: string): Promise<void> {
+async function removeTmp(tmp: string, warn: (m: string) => void): Promise<void> {
   try {
     await rm(tmp, { recursive: true, force: true });
   } catch (err) {
-    console.warn(`could not remove temp dir ${tmp}: ${(err as Error).message}`);
+    warn(`could not remove temp dir ${tmp}: ${(err as Error).message}`);
   }
 }
 
@@ -206,7 +208,8 @@ export async function extractTar(
   opts: ExtractOptions,
 ): Promise<ExtractResult> {
   await mkdir(destDir, { recursive: true });
-  await sweepStaleTmp(destDir);
+  const warn = opts.warn ?? console.warn;
+  await sweepStaleTmp(destDir, warn);
   const maxEntries = opts.maxEntries ?? DEFAULT_MAX_ENTRIES;
   let entries = 0;
   const tmp = await mkdtemp(join(destDir, TMP_PREFIX));
@@ -240,6 +243,6 @@ export async function extractTar(
     if (err instanceof ArchiveError) throw err;
     throw new ArchiveError(ErrorCode.INTERNAL, `extraction into ${destDir} failed`, { cause: err });
   } finally {
-    await removeTmp(tmp);
+    await removeTmp(tmp, warn);
   }
 }
