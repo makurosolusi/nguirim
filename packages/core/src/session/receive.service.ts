@@ -18,6 +18,25 @@ export interface ReceiveOptions {
   code: string;
   onEvent?: (e: TransferEvent) => void;
   signal?: AbortSignal;
+  /** Replaces the relay join + PAKE (e.g. an offline mailbox); default `relayReceiveRendezvous`. */
+  rendezvous?: (code: ParsedCode, opts: ReceiveOptions) => Promise<Session>;
+}
+
+/** A parsed transfer code. */
+export type ParsedCode = { nameplate: string; password: string };
+
+/** Default rendezvous: join the relay room and run PAKE; the room is closed if PAKE fails. */
+export async function relayReceiveRendezvous(
+  code: ParsedCode,
+  opts: ReceiveOptions,
+): Promise<Session> {
+  const room = await joinRoom(opts.server, code.nameplate, opts.signal);
+  try {
+    return await receiverPake(room, code.password);
+  } catch (err) {
+    room.close();
+    throw err;
+  }
 }
 
 /** Map a sink or stream failure to what the receiver throws; keeps unknown errors as they are. */
@@ -32,7 +51,7 @@ function receiveFailure(err: unknown): unknown {
 /** Joins, runs PAKE and returns the verified offer; nothing is transferred until accept(). */
 export async function startReceive(opts: ReceiveOptions) {
   const emit = opts.onEvent ?? ignore;
-  let code: { nameplate: string; password: string };
+  let code: ParsedCode;
   try {
     code = parseCode(opts.code);
   } catch (err) {
@@ -40,12 +59,11 @@ export async function startReceive(opts: ReceiveOptions) {
       throw new TransferError(ErrorCode.BAD_REQUEST, err.message, { cause: err });
     throw err;
   }
-  const room = await joinRoom(opts.server, code.nameplate, opts.signal);
-  let s: Session;
+  const s = await (opts.rendezvous ?? relayReceiveRendezvous)(code, opts);
+  const room = s.room;
   let offer: OfferMessage;
   let hints: LanHint[];
   try {
-    s = await receiverPake(room, code.password);
     emit({ type: "connected" });
     try {
       offer = checkOffer(await s.ctrl.recv());

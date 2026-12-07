@@ -11,12 +11,20 @@ import {
 } from "@nguirim/shared";
 import { createSealStream, wireBytes } from "../crypto/stream-aead.service.ts";
 import { senderLan, sendOverChannel, withTimeout } from "../transport/channel.service.ts";
-import { senderPake } from "../transport/handshake.service.ts";
+import { type Session, senderPake } from "../transport/handshake.service.ts";
 import { createRoom } from "../transport/mailbox.client.ts";
+import type { Mailbox } from "../transport/mailbox.types.ts";
 import { isErrorCode, TransferError, transferError } from "../transport/transfer.error.ts";
 import type { TransportEnv, Via } from "../transport/transport.env.ts";
 import type { OfferInfo } from "./offer.check.ts";
 import { ignore, progress, type TransferEvent } from "./progress.stream.ts";
+
+/** A sender mailbox with its code, PAKE started; `finish()` completes it once the receiver answers. */
+export interface SendRendezvous {
+  room: Mailbox;
+  code: string;
+  finish(): Promise<Session>;
+}
 
 /** Options of `startSend`. */
 export interface SendOptions {
@@ -24,6 +32,19 @@ export interface SendOptions {
   env: TransportEnv;
   onEvent?: (e: TransferEvent) => void;
   signal?: AbortSignal;
+  /** Replaces the relay room + PAKE start (e.g. an offline mailbox); default `relaySendRendezvous`. */
+  rendezvous?: (opts: SendOptions) => Promise<SendRendezvous>;
+}
+
+/** Default rendezvous: create a relay room, pick the secret and post the sender's PAKE message. */
+export async function relaySendRendezvous(opts: SendOptions): Promise<SendRendezvous> {
+  const room = await createRoom(opts.server, opts.signal);
+  const secret = generateSecretWords();
+  const finish = await senderPake(room, secret).catch(async (err) => {
+    await room.remove({ ok: false });
+    throw err;
+  });
+  return { room, code: `${room.nameplate}-${secret}`, finish };
 }
 
 /**
@@ -61,15 +82,10 @@ function peerFailed(m: DoneMessage): TransferError {
 /** Creates the room and returns the code immediately; transfer() does PAKE, offer, transport and streaming. */
 export async function startSend(opts: SendOptions) {
   const emit = opts.onEvent ?? ignore;
-  const room = await createRoom(opts.server, opts.signal);
-  const secret = generateSecretWords();
-  const finish = await senderPake(room, secret).catch(async (err) => {
-    await room.remove({ ok: false });
-    throw err;
-  });
+  const { room, code, finish } = await (opts.rendezvous ?? relaySendRendezvous)(opts);
   let started = false;
   return {
-    code: `${room.nameplate}-${secret}`,
+    code,
     /** Resolves after the receiver's done{ok:true}; `payload()` is called once, after the transport is up. */
     async transfer(offer: OfferInfo, payload: () => ReadableStream<Uint8Array>): Promise<void> {
       if (started) throw new Error(`transfer() already ran for room ${room.nameplate}`);

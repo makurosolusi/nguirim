@@ -6,6 +6,7 @@ import {
   REQUEST_TIMEOUT_MS,
   type SenderReport,
 } from "@nguirim/shared";
+import type { Mailbox } from "./mailbox.types.ts";
 import {
   isErrorCode,
   networkError,
@@ -101,7 +102,7 @@ export async function joinRoom(server: URL, nameplate: string, signal?: AbortSig
  * One side of a room. `next()` returns peer mailbox messages in order; a background long-poll
  * runs from the first `next()` until `close()`, which also keeps the room alive (amendment 5).
  */
-export class RoomClient {
+export class RoomClient implements Mailbox {
   private queue: MailboxMessage[] = [];
   private after = 0;
   private failure: Error | null = null;

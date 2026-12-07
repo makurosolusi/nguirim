@@ -17,6 +17,13 @@ export * from "./session/offer.check.ts";
 export * from "./session/progress.stream.ts";
 export * from "./session/receive.service.ts";
 export * from "./session/send.service.ts";
+export {
+  type ControlChannel,
+  receiverPake,
+  type Session,
+  senderPake,
+} from "./transport/handshake.service.ts";
 export * from "./transport/mailbox.client.ts";
+export type * from "./transport/mailbox.types.ts";
 export * from "./transport/transfer.error.ts";
 export type * from "./transport/transport.env.ts";

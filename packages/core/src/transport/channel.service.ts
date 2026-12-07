@@ -9,13 +9,20 @@
 
 import { ErrorCode, LAN_HANDSHAKE_MS, type TransportMessage } from "@nguirim/shared";
 import type { Session } from "./handshake.service.ts";
-import { sleep } from "./mailbox.client.ts";
+import { RoomClient, sleep } from "./mailbox.client.ts";
+import type { Mailbox } from "./mailbox.types.ts";
 import { httpReceive, httpSend, RELAY_STALL_MS } from "./relay-http.client.ts";
 import { openWs, wsReceive, wsSend } from "./relay-ws.client.ts";
 import { networkError, transferError } from "./transfer.error.ts";
 import type { LanHint, TransportEnv, Via } from "./transport.env.ts";
 
 const forcedTransport = (env: TransportEnv) => env.forcedTransport?.() ?? null;
+
+/** The relay room behind `room`; WS and HTTP chunks only exist for relay sessions. */
+function relayRoom(room: Mailbox): RoomClient {
+  if (room instanceof RoomClient) return room;
+  throw networkError("relay transport (offline session)");
+}
 
 /** Resolve `p` or fail after `ms` with `error` (default: NETWORK naming `what`). */
 export async function withTimeout<T>(
@@ -64,19 +71,20 @@ export async function sendOverChannel(
     return env.lan.send(socket, wire(), s.room.signal);
   }
   lan?.close();
+  const room = relayRoom(s.room);
   if (msg.via === "ws") {
-    const ws = await openWs(s.room, env.openSocket).catch(async (err) => {
+    const ws = await openWs(room, env.openSocket).catch(async (err) => {
       if (forcedTransport(env) === "ws") throw err;
       await s.ctrl.send({ t: "transport", via: "http" });
       return null;
     });
     if (ws) {
       onVia("ws");
-      return wsSend(s.room, ws, wire(), total, env.openSocket);
+      return wsSend(room, ws, wire(), total, env.openSocket);
     }
   }
   onVia("http");
-  return httpSend(s.room, wire());
+  return httpSend(room, wire());
 }
 
 /** Receiver: pick a transport, tell the sender, and return the wire byte stream. */
@@ -98,13 +106,14 @@ export async function receiveOverChannel(
     }
     if (forced) throw networkError("LAN connect (LAN transport forced)");
   }
+  const room = relayRoom(s.room);
   if (forced !== "http") {
-    const ws = await openWs(s.room, env.openSocket).catch((err) => {
+    const ws = await openWs(room, env.openSocket).catch((err) => {
       if (forced === "ws") throw err;
       return null;
     });
     if (ws) {
-      const link = wsReceive(s.room, ws, total, env.openSocket);
+      const link = wsReceive(room, ws, total, env.openSocket);
       await s.ctrl.send({ t: "transport", via: "ws" });
       const answer = s.ctrl.recv();
       answer.catch(() => undefined); // only consulted until the first byte arrives
@@ -122,10 +131,10 @@ export async function receiveOverChannel(
         throw transferError(ErrorCode.INTEGRITY, "receive", new Error(`unexpected ${first.t}`));
       }
       onVia("http");
-      return httpReceive(s.room, total);
+      return httpReceive(room, total);
     }
   }
   await s.ctrl.send({ t: "transport", via: "http" });
   onVia("http");
-  return httpReceive(s.room, total);
+  return httpReceive(room, total);
 }

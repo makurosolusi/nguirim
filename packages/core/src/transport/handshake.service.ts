@@ -14,7 +14,7 @@ import {
   sealControl,
   verifyConfirm,
 } from "../crypto/session-keys.service.ts";
-import type { RoomClient } from "./mailbox.client.ts";
+import type { Mailbox } from "./mailbox.types.ts";
 import { TransferError, transferError } from "./transfer.error.ts";
 
 const SID_BYTES = 16;
@@ -23,7 +23,7 @@ const utf8 = (s: string) => new TextEncoder().encode(s);
 
 /** Keys of a confirmed session plus the sealed control channel. */
 export interface Session {
-  room: RoomClient;
+  room: Mailbox;
   isk: Uint8Array;
   keys: SessionKeys;
   ctrl: ControlChannel;
@@ -35,7 +35,7 @@ export class ControlChannel {
   private in: SeqTracker;
 
   constructor(
-    private room: RoomClient,
+    private room: Mailbox,
     private keys: SessionKeys,
   ) {
     const send: Direction = room.role === "send" ? "s2r" : "r2s";
@@ -76,7 +76,7 @@ export class ControlChannel {
 }
 
 /** Await the next mailbox message of type `t`; a plain abort before confirm ends the session. */
-async function expect<T extends MailboxMessage["t"]>(room: RoomClient, t: T) {
+async function expect<T extends MailboxMessage["t"]>(room: Mailbox, t: T) {
   const m = await room.next();
   if (m.t === "abort") {
     const code = m.code === ErrorCode.WRONG_CODE ? ErrorCode.WRONG_CODE : ErrorCode.INTEGRITY;
@@ -98,7 +98,7 @@ const point = (y: unknown): Uint8Array | null => {
  * Failed handshake (wrong code or invalid point): post a plain abort (allowed before confirm),
  * delete the room so the code cannot be retried, throw WRONG_CODE for this side.
  */
-async function wrongCode(room: RoomClient, cause: unknown): Promise<never> {
+async function wrongCode(room: Mailbox, cause: unknown): Promise<never> {
   // Best effort on both: we are already failing and the relay expires the room anyway.
   await room.post({ t: "abort", code: ErrorCode.WRONG_CODE }).catch(() => undefined);
   await room.remove();
@@ -106,7 +106,7 @@ async function wrongCode(room: RoomClient, cause: unknown): Promise<never> {
 }
 
 /** Sender step 1: post the CPace message; the returned function finishes once the receiver answers. */
-export async function senderPake(room: RoomClient, secret: string) {
+export async function senderPake(room: Mailbox, secret: string) {
   const sid = randomBytes(SID_BYTES);
   const party = cpaceStart({
     prs: utf8(secret),
@@ -135,7 +135,7 @@ export async function senderPake(room: RoomClient, secret: string) {
 }
 
 /** Receiver: answer the sender's CPace message and verify its confirmation. */
-export async function receiverPake(room: RoomClient, password: string): Promise<Session> {
+export async function receiverPake(room: Mailbox, password: string): Promise<Session> {
   const first = await expect(room, "pake");
   const sid = unb64(first.sid);
   const ya = point(first.y);
