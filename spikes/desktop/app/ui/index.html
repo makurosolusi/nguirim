@@ -1,0 +1,25 @@
+<!-- SPIKE: do not merge into packages/ -->
+<!doctype html><meta charset="utf-8"><title>nguirim spike</title>
+<body style="font:13px system-ui;padding:12px">
+<h3>nguirim desktop spike</h3>
+<div><button id="spawn">spawn bridge</button> <button id="hide">hide 8s</button> <button id="close">close window</button></div>
+<div style="margin:8px 0"><input id="text" value="halo dari desktop" size="24"> <button id="sendText">send text</button>
+<input id="path" placeholder="file path" size="28"> <button id="sendFile">send file</button></div>
+<div><input id="code" placeholder="code" size="24"> <input id="dest" value="/tmp/nguirim-desktop-dest" size="24"> <button id="recv">receive</button>
+<button id="accept">accept</button> <button id="decline">decline</button></div>
+<pre id="log" style="height:300px;overflow:auto;background:#f4f4f4;padding:6px"></pre>
+<script>
+const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
+const $ = (i) => document.getElementById(i), log = (s) => { $("log").textContent += s + "\n"; $("log").scrollTop = 1e9; };
+const send = (o) => invoke("bridge_write", { line: JSON.stringify(o) });
+listen("bridge", (e) => { const m = JSON.parse(e.payload); if (m.t === "event" && m.e.type === "progress" && m.e.bytes % 8 ) return; log(e.payload); if (m.t === "code") $("code").value = m.code; });
+$("spawn").onclick = async () => log("spawn_ms=" + await invoke("bridge_spawn"));
+$("sendText").onclick = () => send({ t: "send", text: $("text").value });
+$("sendFile").onclick = () => send({ t: "send", paths: [$("path").value] });
+$("recv").onclick = () => send({ t: "receive", code: $("code").value, dest: $("dest").value });
+$("accept").onclick = () => send({ t: "accept" }); $("decline").onclick = () => send({ t: "decline" });
+$("hide").onclick = async () => { const w = window.__TAURI__.window.getCurrentWindow(); await w.hide(); setTimeout(() => w.show(), 8000); };
+$("close").onclick = () => window.__TAURI__.window.getCurrentWindow().close();
+invoke("ui_ready").then((ms) => { log("window_ready_ms=" + ms); if (location.hash === "#auto") $("spawn").click(); });
+// test hook: window.__TAURI__ commands are also callable from automation via URL hash
+</script>
