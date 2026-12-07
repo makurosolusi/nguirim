@@ -22,16 +22,28 @@ export function startRelay(overrides: Partial<ServerConfig> = {}) {
   };
 }
 
-/** Run `fn` with NGUIRIM_TRANSPORT set (undefined = unset), restoring it afterwards. */
-export async function withTransport<T>(via: string | undefined, fn: () => Promise<T>): Promise<T> {
-  const old = process.env.NGUIRIM_TRANSPORT;
+const setTransportEnv = (via: string | undefined) => {
   if (via === undefined) delete process.env.NGUIRIM_TRANSPORT;
   else process.env.NGUIRIM_TRANSPORT = via;
+};
+/** Active `withTransport` calls, oldest first; overlapping calls must not restore each other's value. */
+const active: { via: string | undefined }[] = [];
+let outside: string | undefined;
+
+/**
+ * Run `fn` with NGUIRIM_TRANSPORT set (undefined = unset). When it ends the env goes back to the
+ * newest call still running, or to the value from before the first call once none is.
+ */
+export async function withTransport<T>(via: string | undefined, fn: () => Promise<T>): Promise<T> {
+  if (active.length === 0) outside = process.env.NGUIRIM_TRANSPORT;
+  const entry = { via };
+  active.push(entry);
+  setTransportEnv(via);
   try {
     return await fn();
   } finally {
-    if (old === undefined) delete process.env.NGUIRIM_TRANSPORT;
-    else process.env.NGUIRIM_TRANSPORT = old;
+    active.splice(active.indexOf(entry), 1);
+    setTransportEnv(active.length ? active[active.length - 1]?.via : outside);
   }
 }
 
