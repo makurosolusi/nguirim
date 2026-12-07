@@ -113,6 +113,7 @@ export async function startSend(opts: SendOptions) {
         if (answer.t === "done" && !answer.ok) throw peerFailed(answer);
         if (answer.t !== "accept") throw unexpected("send", answer, "accept");
         const via = await answered(s.ctrl.recv());
+        if (via.t === "done" && !via.ok) throw peerFailed(via);
         if (via.t !== "transport") throw unexpected("send", via, "transport");
         const peer = s.ctrl.recv();
         peer.catch(ignore); // raced below; failures surface there

@@ -38,11 +38,15 @@ class MemMailbox implements Mailbox {
       await new Promise<void>((r) => this.waiters.push(r));
     }
   }
+  closed = false;
+  removed = false;
   close(): void {
+    this.closed = true;
     this.stop.abort();
     for (const w of this.waiters.splice(0)) w();
   }
   async remove(): Promise<boolean> {
+    this.removed = true;
     return true;
   }
 }
@@ -121,6 +125,44 @@ test("a non-relay mailbox without LAN fails relay transports with NETWORK", asyn
   const err = await accepted.catch((e: Error) => e);
   expect(err).toMatchObject({ code: "NETWORK" });
   expect(String((err as Error).cause)).toContain("relay transport (offline session) failed");
-  // Today's sender wants transport{via} after accept, so the receiver's done{ok:false} reads as INTEGRITY.
-  await expect(sent).rejects.toMatchObject({ code: "INTEGRITY" });
+  // The receiver posts done{ok:false} instead of transport{via}; the sender surfaces it via peerFailed
+  // (NETWORK is not a protocol ErrorCode, so the done carries no code and reads as INTERNAL).
+  await expect(sent).rejects.toMatchObject({ code: "INTERNAL" });
+});
+
+test("a wrong code over an injected mailbox fails both sides and tears the mailboxes down", async () => {
+  const [a, b] = memPair();
+  const env = { openSocket: noSocket };
+  const sender = await startSend({
+    server,
+    env,
+    rendezvous: async () => {
+      const secret = generateSecretWords();
+      return { room: a, code: `${a.nameplate}-${secret}`, finish: await senderPake(a, secret) };
+    },
+  });
+  const offer = { kind: "text" as const, name: "t", fileCount: 1, bytes: 1 };
+  const sent = sender.transfer(offer, () => new Blob([new Uint8Array(1)]).stream());
+  sent.catch(() => undefined); // awaited below
+  let wrong = sender.code;
+  while (wrong === sender.code) wrong = `${a.nameplate}-${generateSecretWords()}`;
+  const received = startReceive({
+    server,
+    env,
+    code: wrong,
+    // The injector owns cleanup when its rendezvous throws (like relayReceiveRendezvous).
+    rendezvous: async (code) => {
+      try {
+        return await receiverPake(b, code.password);
+      } catch (err) {
+        b.close();
+        throw err;
+      }
+    },
+  });
+  await expect(received).rejects.toMatchObject({ code: "WRONG_CODE" });
+  await expect(sent).rejects.toMatchObject({ code: "WRONG_CODE" });
+  expect(a.removed).toBe(true);
+  expect(a.closed).toBe(true);
+  expect(b.closed).toBe(true);
 });

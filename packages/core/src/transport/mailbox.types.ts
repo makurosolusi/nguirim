@@ -3,7 +3,11 @@
 import type { MailboxMessage, SenderReport } from "@nguirim/shared";
 import type { Role } from "./transfer.error.ts";
 
-/** One side of a mailbox: plain messages in order, plus lifecycle hooks. */
+/**
+ * One side of a mailbox: plain messages in order, plus lifecycle hooks. `next()` must only deliver
+ * well-formed `MailboxMessage`s (the handshake trusts their shape); an implementation over an
+ * untrusted channel validates each message and fails instead of passing junk on.
+ */
 export interface Mailbox {
   readonly role: Role;
   /** Binds the CPace channel id; the first word of the code. */

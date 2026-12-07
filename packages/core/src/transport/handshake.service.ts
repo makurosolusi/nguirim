@@ -105,7 +105,11 @@ async function wrongCode(room: Mailbox, cause: unknown): Promise<never> {
   throw transferError(ErrorCode.WRONG_CODE, room.role, cause);
 }
 
-/** Sender step 1: post the CPace message; the returned function finishes once the receiver answers. */
+/**
+ * Sender step 1: post the CPace message; the returned function finishes once the receiver answers.
+ * A custom `SendOptions.rendezvous` must return this function's result as `finish` (never a session
+ * it built itself), and owns closing/removing its mailbox when it throws before returning.
+ */
 export async function senderPake(room: Mailbox, secret: string) {
   const sid = randomBytes(SID_BYTES);
   const party = cpaceStart({
@@ -134,7 +138,11 @@ export async function senderPake(room: Mailbox, secret: string) {
   };
 }
 
-/** Receiver: answer the sender's CPace message and verify its confirmation. */
+/**
+ * Receiver: answer the sender's CPace message and verify its confirmation. A custom
+ * `ReceiveOptions.rendezvous` must return this function's session, and owns closing its mailbox
+ * when this (or anything else in the rendezvous) throws.
+ */
 export async function receiverPake(room: Mailbox, password: string): Promise<Session> {
   const first = await expect(room, "pake");
   const sid = unb64(first.sid);
