@@ -28,6 +28,11 @@ impl Bridges {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// True while any transfer process is running (the window must then hide, not close).
+    pub fn is_busy(&self) -> bool {
+        !self.lock().is_empty()
+    }
+
     /// Forgets the transfer if it is still the same process.
     fn remove_if(&self, id: &str, pid: u32) {
         let mut map = self.lock();
@@ -158,6 +163,7 @@ pub fn transfer_start(
         while let Some(ev) = rx.recv().await {
             match route(ev) {
                 Routed::Line(line) => {
+                    crate::notify::on_line(&app, &id, &line);
                     let _ = app.emit("bridge", LinePayload { id: &id, line: &line });
                 }
                 Routed::Exit(c) => {
@@ -195,6 +201,15 @@ pub fn transfer_write(
         });
     }
     Ok(())
+}
+
+/// Writes one protocol line to a running transfer (used by notification actions).
+pub fn write_line(app: &AppHandle, id: &str, line: &str) -> Result<(), String> {
+    check_line(line)?;
+    let bridges = app.state::<Bridges>();
+    let mut map = bridges.lock();
+    let entry = map.get_mut(id).ok_or_else(|| format!("no running transfer {id}"))?;
+    write(entry, line)
 }
 
 /// Kills every running transfer (app exit).
