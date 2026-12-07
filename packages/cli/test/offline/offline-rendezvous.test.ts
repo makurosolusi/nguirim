@@ -12,7 +12,7 @@ import {
 } from "../../src/offline/offline-rendezvous.service.ts";
 import { SocketMailbox } from "../../src/offline/socket.mailbox.ts";
 import { startReceive, startSend, type TransferEvent } from "../../src/transport/transport.env.ts";
-import { testNet } from "./offline.harness.ts";
+import { testNet, unforcedTransport } from "./offline.harness.ts";
 
 const server = new URL("http://relay.invalid/"); // test-only: offline never contacts it
 const TEST_MS = 20_000;
@@ -83,6 +83,7 @@ async function wrongPake(listener: Candidate, code: string): Promise<unknown> {
 }
 
 describe("offline rendezvous", () => {
+  unforcedTransport();
   test(
     "honest pairing transfers over LAN",
     async () => {

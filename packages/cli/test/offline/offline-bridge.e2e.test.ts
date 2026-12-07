@@ -8,10 +8,13 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256File, startBridge } from "../bridge/bridge.harness.ts";
+import { unforcedTransport } from "./offline.harness.ts";
 
 const TEST_MS = 60_000;
 const MIB = 1024 * 1024;
 const UNREACHABLE = new URL("http://127.0.0.1:1/"); // test-only: nothing listens on port 1
+
+unforcedTransport();
 
 let work: string;
 beforeAll(async () => {
