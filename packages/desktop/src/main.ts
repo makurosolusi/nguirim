@@ -203,12 +203,10 @@ if (!ipc) {
 } else {
   boot(ipc)
     .catch((err: unknown) => console.error(`desktop UI failed to start: ${String(err)}`))
-    // Rust keeps the window hidden until the first paint is ready (no white flash, timing budget).
+    // Rust keeps the window hidden until ui_ready; no rAF here: WebKit never runs it for a never-shown window.
     .finally(() =>
-      requestAnimationFrame(() =>
-        setTimeout(() =>
-          ipc.invoke("ui_ready").catch((err: unknown) => console.warn(`ui_ready: ${String(err)}`)),
-        ),
+      setTimeout(() =>
+        ipc.invoke("ui_ready").catch((err: unknown) => console.warn(`ui_ready: ${String(err)}`)),
       ),
     );
 }
