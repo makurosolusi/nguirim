@@ -1,0 +1,55 @@
+/* The web design system (shadcn neutral, light/dark from the system) plus the few desktop-only pieces. */
+@import "@nguirim/web/styles.css";
+@source "../../web/src/ui";
+@source "../../web/src/app";
+
+/* A desktop window, not a page: no rubber-band scroll or text selection on chrome. */
+html,
+body {
+  overscroll-behavior: none;
+}
+header {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@layer components {
+  /* shadcn Switch look on a native checkbox (checked state comes for free). */
+  .switch {
+    @apply relative inline-flex h-[1.15rem] w-8 shrink-0 cursor-pointer appearance-none items-center rounded-full border border-transparent bg-input shadow-xs outline-none transition-colors checked:bg-primary focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/80 dark:checked:bg-primary;
+  }
+  .switch::before {
+    content: "";
+    @apply block size-4 rounded-full bg-background shadow-sm transition-transform dark:bg-foreground;
+  }
+  .switch:checked::before {
+    @apply translate-x-[calc(100%-2px)] dark:bg-primary-foreground;
+  }
+
+  /* Local-network status marker: colour only for status. */
+  .probe-dot {
+    @apply size-2 shrink-0 rounded-full bg-muted-foreground/40;
+  }
+  .probe-dot[data-state="checking"] {
+    @apply animate-pulse bg-foreground;
+  }
+  .probe-dot[data-state="ready"] {
+    @apply bg-success;
+  }
+  .probe-dot[data-state="blocked"] {
+    @apply bg-warning;
+  }
+  .probe-dot[data-state="error"] {
+    @apply bg-destructive;
+  }
+}
+
+dialog[open] {
+  animation: dialog-in 0.15s ease-out;
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}

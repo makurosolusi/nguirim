@@ -4,6 +4,9 @@
   "license": "MIT",
   "private": true,
   "type": "module",
+  "exports": {
+    "./*": "./src/*"
+  },
   "scripts": {
     "build": "bun build.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",

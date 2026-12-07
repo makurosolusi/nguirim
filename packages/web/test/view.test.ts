@@ -143,3 +143,23 @@ test("qrPath draws one run per row of dark modules", () => {
   expect(path.startsWith("M")).toBe(true);
   expect(path.match(/M/g)?.length).toBeGreaterThan(50);
 });
+
+test("SendScreens/ReceiveScreens desktop variant swaps web-only controls, web stays the default", async () => {
+  const { SendScreens } = await import("../src/app/SendScreens.tsx");
+  const { ReceiveScreens } = await import("../src/app/ReceiveScreens.tsx");
+  const web = renderToStaticMarkup(SendScreens()) + renderToStaticMarkup(ReceiveScreens());
+  const desktop =
+    renderToStaticMarkup(SendScreens({ desktop: true })) +
+    renderToStaticMarkup(ReceiveScreens({ desktop: true }));
+  expect(renderToStaticMarkup(AppPage())).toContain(web);
+  for (const s of VIEW_STATES) expect(desktop, s).toContain(`data-view="${s}"`);
+  for (const a of ["pick-files", "pick-folder", "accept", "change-dest", "reveal", "open-folder"]) {
+    expect(desktop, a).toContain(`data-action="${a}"`);
+    expect(web, a).not.toContain(`data-action="${a}"`);
+  }
+  expect(desktop).toContain('data-show="share-link" hidden=""');
+  expect(desktop).toContain('data-kind="dir"');
+  expect(desktop).not.toMatch(/type="file"|data-action="(share|save)"|Keep this tab open/);
+  expect(web).toMatch(/type="file"/);
+  expect(web).toContain('data-action="save"');
+});

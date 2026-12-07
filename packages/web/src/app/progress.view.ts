@@ -3,8 +3,12 @@ import type { TransferEvent } from "@nguirim/core";
 import { createMeter, formatDuration, formatSpeed } from "./transfer.meter.ts";
 import { formatBytes, setProgress, setText } from "./view.ts";
 
-/** Badge label and tooltip for the transports a browser can use: it always goes through the relay. */
+/** Badge label and tooltip per transport; a browser only gets the relay ones, the desktop app also `lan`. */
 export const TRANSPORT = {
+  lan: {
+    label: "Local network",
+    tip: "Direct on your local network; nothing goes through the relay.",
+  },
   ws: {
     label: "Relay · WebSocket",
     tip: "Encrypted data streams through the relay, which cannot read it.",
@@ -15,8 +19,9 @@ export const TRANSPORT = {
   },
 } as const;
 
-/** Label and tooltip for a core transport; anything but HTTP reads as the WebSocket relay. */
-export const transportInfo = (via: string) => (via === "http" ? TRANSPORT.http : TRANSPORT.ws);
+/** Label and tooltip for a core transport; anything unknown reads as the WebSocket relay. */
+export const transportInfo = (via: string) =>
+  via === "http" || via === "lan" ? TRANSPORT[via] : TRANSPORT.ws;
 
 /** One transfer's progress UI; create a fresh one per transfer. */
 export function createProgressView() {

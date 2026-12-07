@@ -78,11 +78,14 @@ test("codeHint guides, confirms, corrects and explains", () => {
   expect(codeHint("sapi kuda kerbau sapi").tone).toBe("error");
 });
 
-test("transport badge: a browser only ever shows a relay route, never LAN", () => {
-  expect(Object.keys(TRANSPORT).sort()).toEqual(["http", "ws"]);
+test("transport badge: relay routes read as relay, lan (desktop only) as the local network", () => {
+  expect(Object.keys(TRANSPORT).sort()).toEqual(["http", "lan", "ws"]);
+  expect(transportInfo("lan")).toBe(TRANSPORT.lan);
+  expect(TRANSPORT.lan.label).toBe("Local network");
   expect(transportInfo("ws")).toBe(TRANSPORT.ws);
   expect(transportInfo("http")).toBe(TRANSPORT.http);
-  for (const via of ["ws", "http", "lan"]) {
+  expect(transportInfo("carrier-pigeon")).toBe(TRANSPORT.ws);
+  for (const via of ["ws", "http"]) {
     const { label, tip } = transportInfo(via);
     expect(label).toStartWith("Relay");
     expect(`${label} ${tip}`).not.toMatch(/LAN|direct/i);

@@ -1,4 +1,5 @@
 // Send half of /app: pick → code → waiting → verified → transferring → done (build time only).
+// `desktop` renders the desktop app's variant (native pickers, no share sheet); the default is the web.
 import { PAIRING_TTL_S } from "@nguirim/shared";
 import {
   Copy,
@@ -8,6 +9,7 @@ import {
   FileImage,
   FileText,
   FileVideo,
+  Folder,
   FolderOpen,
   Loader2,
   Send,
@@ -37,12 +39,12 @@ const KIND_ICONS: [FileKind, typeof File][] = [
   ["file", File],
 ];
 
-/** Row template for the picked-files list; files.list.view clones it. */
-function FileRowTemplate() {
+/** Row template for the picked-files list; files.list.view clones it (desktop adds a folder icon). */
+function FileRowTemplate({ desktop }: { desktop: boolean }) {
   return (
     <template data-file-row="">
       <li className="flex items-center gap-3 px-3 py-2">
-        {KIND_ICONS.map(([kind, Icon]) => (
+        {(desktop ? [...KIND_ICONS, ["dir", Folder] as const] : KIND_ICONS).map(([kind, Icon]) => (
           <Icon
             key={kind}
             data-kind={kind}
@@ -64,7 +66,41 @@ function FileRowTemplate() {
   );
 }
 
-function SendIdle() {
+/** Web: hidden file inputs styled as buttons. Desktop: buttons that open the native dialogs. */
+const Pickers = ({ desktop }: { desktop: boolean }) => (
+  <div className="flex flex-wrap justify-center gap-2">
+    {desktop ? (
+      <>
+        <Button action="pick-files" variant="outline">
+          <File aria-hidden="true" /> Choose files
+        </Button>
+        <Button action="pick-folder" variant="outline">
+          <FolderOpen aria-hidden="true" /> Choose folder
+        </Button>
+      </>
+    ) : (
+      <>
+        <input id="pick-files" type="file" multiple className="peer sr-only" />
+        <label htmlFor="pick-files" className={pickLabel}>
+          <File aria-hidden="true" /> Choose files
+        </label>
+        <input id="pick-folder" type="file" className="peer sr-only" {...{ webkitdirectory: "" }} />
+        <label htmlFor="pick-folder" className={pickLabel}>
+          <FolderOpen aria-hidden="true" /> Choose folder
+        </label>
+      </>
+    )}
+  </div>
+);
+
+/** "⌘" on macOS, "Ctrl" elsewhere: the desktop app fills `data-text="mod"` at start. */
+const Mod = () => (
+  <Kbd>
+    <span data-text="mod">⌘</span>
+  </Kbd>
+);
+
+function SendIdle({ desktop }: { desktop: boolean }) {
   return (
     <View
       id="send-idle"
@@ -82,24 +118,19 @@ function SendIdle() {
         <div>
           <p className="font-medium">Drop files or a folder anywhere</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            or paste with <Kbd>Ctrl</Kbd> <Kbd>V</Kbd> / <Kbd>⌘</Kbd> <Kbd>V</Kbd>
+            {desktop ? (
+              <>
+                or press <Mod /> <Kbd>O</Kbd> for files, <Mod /> <Kbd>⇧</Kbd> <Kbd>O</Kbd> for a
+                folder
+              </>
+            ) : (
+              <>
+                or paste with <Kbd>Ctrl</Kbd> <Kbd>V</Kbd> / <Kbd>⌘</Kbd> <Kbd>V</Kbd>
+              </>
+            )}
           </p>
         </div>
-        <div className="flex flex-wrap justify-center gap-2">
-          <input id="pick-files" type="file" multiple className="peer sr-only" />
-          <label htmlFor="pick-files" className={pickLabel}>
-            <File aria-hidden="true" /> Choose files
-          </label>
-          <input
-            id="pick-folder"
-            type="file"
-            className="peer sr-only"
-            {...{ webkitdirectory: "" }}
-          />
-          <label htmlFor="pick-folder" className={pickLabel}>
-            <FolderOpen aria-hidden="true" /> Choose folder
-          </label>
-        </div>
+        <Pickers desktop={desktop} />
       </div>
       <div data-show="picked" hidden className="space-y-3">
         <div className="flex items-center justify-between gap-3">
@@ -116,7 +147,7 @@ function SendIdle() {
           aria-label="Files to send"
           className="max-h-60 divide-y overflow-y-auto rounded-lg border"
         />
-        <FileRowTemplate />
+        <FileRowTemplate desktop={desktop} />
         <Button action="send-files" data-show="picked" hidden className="w-full">
           <Send aria-hidden="true" /> Send
         </Button>
@@ -147,7 +178,71 @@ function SendIdle() {
   );
 }
 
-function SendWaiting() {
+/** The big code with its copy button. */
+const CodeBox = () => (
+  <div className="rounded-lg border bg-muted/50 p-4 text-center">
+    <output
+      data-text="code"
+      aria-label="Code"
+      className="block font-mono text-2xl font-semibold tracking-tight break-words sm:text-3xl"
+    />
+    <Button action="copy-code" variant="outline" size="sm" className="mt-3">
+      <Copy aria-hidden="true" /> Copy code
+    </Button>
+  </div>
+);
+
+/** "Or send the link": the link with a copy button and the terminal command. */
+const LinkBlock = ({ className, terminal }: { className: string; terminal: string }) => (
+  <div className={className}>
+    <p className="text-sm font-medium">Or send the link</p>
+    <div className="flex items-center gap-2 rounded-md border py-1 pr-1 pl-3">
+      <code data-text="link" className="min-w-0 flex-1 truncate font-mono text-xs" />
+      <Button action="copy-link" variant="ghost" size="sm">
+        <Copy aria-hidden="true" /> Copy
+      </Button>
+    </div>
+    <p className="text-xs text-muted-foreground">
+      {terminal} <code data-text="cli-cmd" className="font-mono text-foreground" />
+    </p>
+  </div>
+);
+const Qr = ({ className }: { className: string }) => (
+  <svg data-qr="" role="img" aria-label="QR code with the link" className={className} />
+);
+
+/** Desktop: code, then QR and link in one row that hides for offline codes (no relay link). */
+const DesktopShare = () => (
+  <>
+    <CodeBox />
+    <div data-show="share-link" hidden className="flex items-center gap-4 rounded-lg border p-3">
+      <span className="shrink-0 rounded-md border bg-white p-1.5">
+        <Qr className="size-24" />
+      </span>
+      <LinkBlock
+        className="min-w-0 flex-1 space-y-2"
+        terminal="Scan with a phone camera, or on a terminal:"
+      />
+    </div>
+  </>
+);
+
+const WebShare = () => (
+  <div className="grid gap-5 sm:grid-cols-[1fr_auto] sm:items-start">
+    <div className="min-w-0 space-y-4">
+      <CodeBox />
+      <LinkBlock className="space-y-2" terminal="On a terminal:" />
+    </div>
+    <figure className="flex flex-col items-center gap-2">
+      <span className="rounded-lg border bg-white p-2">
+        <Qr className="size-40" />
+      </span>
+      <figcaption className="text-xs text-muted-foreground">Scan with a phone camera</figcaption>
+    </figure>
+  </div>
+);
+
+function SendWaiting({ desktop }: { desktop: boolean }) {
   return (
     <View
       id="send-waiting"
@@ -155,73 +250,47 @@ function SendWaiting() {
       description={`Give it to the receiver. It works once and expires in ${minutes} minutes.`}
       steps={steps(1)}
     >
-      <div className="grid gap-5 sm:grid-cols-[1fr_auto] sm:items-start">
-        <div className="min-w-0 space-y-4">
-          <div className="rounded-lg border bg-muted/50 p-4 text-center">
-            <output
-              data-text="code"
-              aria-label="Code"
-              className="block font-mono text-2xl font-semibold tracking-tight break-words sm:text-3xl"
-            />
-            <Button action="copy-code" variant="outline" size="sm" className="mt-3">
-              <Copy aria-hidden="true" /> Copy code
-            </Button>
-          </div>
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Or send the link</p>
-            <div className="flex items-center gap-2 rounded-md border py-1 pr-1 pl-3">
-              <code data-text="link" className="min-w-0 flex-1 truncate font-mono text-xs" />
-              <Button action="copy-link" variant="ghost" size="sm">
-                <Copy aria-hidden="true" /> Copy
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              On a terminal: <code data-text="cli-cmd" className="font-mono text-foreground" />
-            </p>
-          </div>
-        </div>
-        <figure className="flex flex-col items-center gap-2">
-          <span className="rounded-lg border bg-white p-2">
-            <svg data-qr="" role="img" aria-label="QR code with the link" className="size-40" />
-          </span>
-          <figcaption className="text-xs text-muted-foreground">
-            Scan with a phone camera
-          </figcaption>
-        </figure>
-      </div>
+      {desktop ? <DesktopShare /> : <WebShare />}
       <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
         <span aria-hidden="true" className="live-dot" />
-        Waiting for the receiver. Keep this tab open until the transfer is done.
+        Waiting for the receiver. Keep {desktop ? "nguirim" : "this tab"} open until the transfer is
+        done.
       </p>
       <Actions>
         <Button action="cancel" variant="ghost">
           Cancel
         </Button>
-        <Button action="share" data-show="share" hidden variant="outline">
-          <Share2 aria-hidden="true" /> Share
-        </Button>
+        {!desktop && (
+          <Button action="share" data-show="share" hidden variant="outline">
+            <Share2 aria-hidden="true" /> Share
+          </Button>
+        )}
       </Actions>
     </View>
   );
 }
 
-/** Every Send screen. */
-export function SendScreens() {
+const CancelRow = ({ variant }: { variant: "ghost" | "outline" }) => (
+  <Actions>
+    <Button action="cancel" variant={variant}>
+      Cancel
+    </Button>
+  </Actions>
+);
+
+/** Every Send screen; `desktop` switches to the desktop app's variant. */
+export function SendScreens({ desktop = false }: { desktop?: boolean } = {}) {
   return (
     <>
-      <SendIdle />
+      <SendIdle desktop={desktop} />
       <View id="send-creating" title="Creating your code" steps={steps(0)}>
         <div className="space-y-3 rounded-lg border bg-muted/50 p-4">
           <Skeleton className="mx-auto h-8 w-56 max-w-full" />
           <p data-text="creating" className="text-center text-sm text-muted-foreground" />
         </div>
-        <Actions>
-          <Button action="cancel" variant="ghost">
-            Cancel
-          </Button>
-        </Actions>
+        <CancelRow variant="ghost" />
       </View>
-      <SendWaiting />
+      <SendWaiting desktop={desktop} />
       <View id="send-connected" title="Connected" steps={steps(2)}>
         <Alert>
           <ShieldCheck aria-hidden="true" />
@@ -234,19 +303,11 @@ export function SendScreens() {
           <Loader2 aria-hidden="true" className="size-4 animate-spin" />
           <span data-text="connected" />
         </p>
-        <Actions>
-          <Button action="cancel" variant="ghost">
-            Cancel
-          </Button>
-        </Actions>
+        <CancelRow variant="ghost" />
       </View>
       <View id="send-sending" title="Sending" steps={steps(3)}>
         <TransferBlock id="send" />
-        <Actions>
-          <Button action="cancel" variant="outline">
-            Cancel
-          </Button>
-        </Actions>
+        <CancelRow variant="outline" />
       </View>
       <View id="send-done" title="Sent" steps={steps(STEPS.length)}>
         <DoneSummary prefix="send" />

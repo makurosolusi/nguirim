@@ -1,6 +1,7 @@
 // Receive half of /app: code → verify → offer → receiving → done, or text (build time only).
+// `desktop` renders the desktop app's variant (Accept into a folder, reveal when done).
 import { PAIRING_TTL_S } from "@nguirim/shared";
-import { Copy, Download, FileStack, Loader2, ShieldCheck } from "lucide-react";
+import { Copy, Download, FileStack, FolderOpen, Loader2, ShieldCheck } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
 import { Input, Label } from "../ui/input.tsx";
@@ -10,7 +11,7 @@ import { Actions, DoneSummary, ErrorBody, TransferBlock, View } from "./screens.
 const STEPS = ["Code", "Verified", "Review", "Receive", "Done"] as const;
 const steps = (current: number) => ({ labels: STEPS, current });
 
-function ReceiveIdle() {
+function ReceiveIdle({ desktop }: { desktop: boolean }) {
   return (
     <View
       id="receive-idle"
@@ -45,19 +46,32 @@ function ReceiveIdle() {
         <Download aria-hidden="true" /> Receive
       </Button>
       <p className="text-sm text-muted-foreground">
-        No code yet? On the other device open this page and choose Send, or run{" "}
-        <code className="font-mono text-foreground">nguirim send</code>. Codes work once and expire
-        after {Math.round(PAIRING_TTL_S / 60)} minutes. Nothing is saved until you press Save.
+        No code yet? On the other device open {desktop ? "nguirim" : "this page"} and choose Send,
+        or run <code className="font-mono text-foreground">nguirim send</code>. Codes work once and
+        expire after {Math.round(PAIRING_TTL_S / 60)} minutes. Nothing is saved until you press{" "}
+        {desktop ? "Accept" : "Save"}.
       </p>
     </View>
   );
 }
 
-/** Every Receive screen. */
-export function ReceiveScreens() {
+/** Desktop: where Accept saves, with a Change button. */
+const DestLine = () => (
+  <div className="flex items-center gap-2 text-sm">
+    <FolderOpen aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+    <span className="shrink-0 text-muted-foreground">Saves to</span>
+    <span data-text="dest" className="min-w-0 flex-1 truncate font-medium" />
+    <Button action="change-dest" variant="ghost" size="sm" aria-label="Change the folder">
+      Change
+    </Button>
+  </div>
+);
+
+/** Every Receive screen; `desktop` switches to the desktop app's variant. */
+export function ReceiveScreens({ desktop = false }: { desktop?: boolean } = {}) {
   return (
     <>
-      <ReceiveIdle />
+      <ReceiveIdle desktop={desktop} />
       <View id="receive-joining" title="Joining" steps={steps(1)}>
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 aria-hidden="true" className="size-4 animate-spin" />
@@ -87,7 +101,7 @@ export function ReceiveScreens() {
       <View
         id="receive-offer"
         title="Incoming files"
-        description="Check what is coming, then save or decline."
+        description={`Check what is coming, then ${desktop ? "accept" : "save"} or decline.`}
         steps={steps(2)}
       >
         <Alert>
@@ -104,12 +118,13 @@ export function ReceiveScreens() {
             <p data-text="offer-meta" className="text-sm text-muted-foreground" />
           </div>
         </div>
+        {desktop && <DestLine />}
         <Actions>
           <Button action="decline" variant="outline">
             Decline
           </Button>
-          <Button action="save">
-            <Download aria-hidden="true" /> Save
+          <Button action={desktop ? "accept" : "save"}>
+            <Download aria-hidden="true" /> {desktop ? "Accept" : "Save"}
           </Button>
         </Actions>
       </View>
@@ -124,7 +139,22 @@ export function ReceiveScreens() {
       <View id="receive-done" title="Received" steps={steps(STEPS.length)}>
         <DoneSummary prefix="receive" />
         <Actions>
-          <Button action="restart">Receive more</Button>
+          {desktop ? (
+            <>
+              <Button action="restart" variant="ghost">
+                Receive more
+              </Button>
+              <Button action="open-folder" variant="outline">
+                Open folder
+              </Button>
+              <Button action="reveal">
+                <FolderOpen aria-hidden="true" />{" "}
+                <span data-text="reveal-label">Show in Finder</span>
+              </Button>
+            </>
+          ) : (
+            <Button action="restart">Receive more</Button>
+          )}
         </Actions>
       </View>
       <View id="receive-error" title="Something went wrong">
