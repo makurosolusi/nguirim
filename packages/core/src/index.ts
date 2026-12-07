@@ -12,6 +12,7 @@ export {
   verifyLanTagS,
 } from "./crypto/session-keys.service.ts";
 export { wireBytes } from "./crypto/stream-aead.service.ts";
+export * from "./session/bridge.types.ts";
 export * from "./session/offer.check.ts";
 export * from "./session/progress.stream.ts";
 export * from "./session/receive.service.ts";

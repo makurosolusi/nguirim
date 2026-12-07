@@ -1,0 +1,59 @@
+# Bridge protocol
+
+The desktop app talks to the CLI through `nguirim-cli [-s <relay>] bridge`. Types live in
+`packages/core/src/session/bridge.types.ts` (`BridgeCommand`, `BridgeEvent`, `PlanItem`,
+`BRIDGE_PROTOCOL_VERSION`). The wire protocol with the relay is unchanged.
+
+## Transport and lifetime
+
+- Rust spawns the CLI as a sidecar; the webview has no shell permission.
+- UTF-8 JSON, one object per line. stdin lines are capped at 4 MiB (longer: fatal `BAD_COMMAND`).
+- stdout carries events only. stderr carries logs without paths, names or text.
+- One transfer per process. `plan` and `probe` are one-shot.
+- Exit codes: `0` after `done`, `1` after a fatal `error`, `2` on protocol violation.
+- stdin EOF is treated as `cancel`. Rust kills the process if it has not exited 3 s after `cancel`.
+
+## Versioning
+
+The first line is always `{"t":"ready","v":1,"version":"<cli version>"}`. The UI refuses
+`v !== BRIDGE_PROTOCOL_VERSION` with "Reinstall nguirim". Additive fields keep `v: 1`; unknown fields
+are ignored; an unknown `t` gives a non-fatal `error` with `BAD_COMMAND`.
+
+## Commands (stdin)
+
+| Command                                                | Meaning                                                                                                                                  |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `{"t":"send","paths":[abs…],"offline":bool}`           | Send files or folders (absolute paths); same offer as `send.command.ts`                                                                  |
+| `{"t":"send","text":"…","offline":bool}`               | Send text, at most 1 MiB UTF-8                                                                                                           |
+| `{"t":"receive","code":"…","dest":abs,"offline":bool}` | Receive; nothing is written before `accept`                                                                                              |
+| `{"t":"accept"}` / `{"t":"decline"}`                   | Only after `offer`; earlier gives non-fatal `BAD_COMMAND`; a second answer is ignored                                                    |
+| `{"t":"cancel"}`                                       | Allowed at any time                                                                                                                      |
+| `{"t":"plan","paths":[…]}`                             | One-shot sizes for a file list                                                                                                           |
+| `{"t":"probe"}`                                        | One-shot: UDP bind on the offline port, multicast query, TCP listen for 1 s (triggers the macOS Local Network / Windows firewall prompt) |
+
+## Events (stdout)
+
+| Event   | Shape                                                                                   |
+| ------- | --------------------------------------------------------------------------------------- |
+| `ready` | `{v, version}` (see Versioning)                                                         |
+| `plan`  | `{items:[{path,name,kind:"file"\|"dir",bytes,fileCount}], bytes, fileCount}`            |
+| `code`  | `{code, offline}`                                                                       |
+| `event` | `{e: TransferEvent}` as core emits it; `progress` throttled to 10/s plus a final one    |
+| `offer` | `{offer: OfferInfo}`; the name passes through `stripControl`                            |
+| `lan`   | `{status:"unreachable"}`                                                                |
+| `mode`  | `{offline:true}`                                                                        |
+| `done`  | `{via?, items?: abs paths, text?: string (≤ 1 MiB), declined?: true, cancelled?: true}` |
+| `probe` | `{multicast:"ok"\|"blocked"\|"error", listen:"ok"\|"error", detail?}`                   |
+| `error` | `{code, message, fatal}`                                                                |
+
+## Error codes
+
+`error.code` is a `TransferErrorCode` (shared `ErrorCode` plus `NETWORK`, as raised by `TransferError`
+or `CliError`) or `BAD_COMMAND` for protocol misuse. `message` comes from `describeError`. `fatal: true`
+is followed by exit code `1` (or `2` for a protocol violation).
+
+## Receive behavior
+
+Receive mirrors `receive.command.ts`: free-space check, then decline if too small. Files are extracted
+into a temporary folder so cancel leaves no partial files. Text over 1 MiB is saved as `text.txt` in
+`dest` with auto-rename.
