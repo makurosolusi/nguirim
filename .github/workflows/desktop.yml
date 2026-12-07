@@ -1,0 +1,49 @@
+# Builds the desktop app on a tag and uploads the installers as workflow artifacts.
+# UNTESTED: only macOS arm64 has been built locally; Windows/Linux jobs are unverified.
+name: desktop
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-14, target: darwin-arm64, selftest: true }
+          - { os: macos-13, target: darwin-x64, selftest: true }
+          - { os: windows-latest, target: windows-x64, selftest: true }
+          - { os: ubuntu-22.04, target: linux-x64, selftest: false }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop/src-tauri
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+      - run: bun install --frozen-lockfile
+      - run: bun run build:desktop -- --target ${{ matrix.target }}
+      # Needs the CLI `bridge` subcommand; Linux needs a display server, so it is skipped there.
+      - name: Self-test (macOS)
+        if: matrix.selftest && runner.os == 'macOS'
+        run: packages/desktop/src-tauri/target/*/release/bundle/macos/nguirim.app/Contents/MacOS/nguirim-desktop --self-test
+      - name: Self-test (Windows)
+        if: matrix.selftest && runner.os == 'Windows'
+        run: packages/desktop/src-tauri/target/x86_64-pc-windows-msvc/release/nguirim-desktop.exe --self-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nguirim-desktop-${{ matrix.target }}
+          path: packages/desktop/src-tauri/target/*/release/bundle/*/nguirim*

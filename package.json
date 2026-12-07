@@ -23,7 +23,12 @@
     "build:binary:android-arm64": "bun scripts/build-binary.ts --target android-arm64 --package",
     "build:binary:android-x64": "bun scripts/build-binary.ts --target android-x64 --package",
     "build:binary:windows-x64": "bun scripts/build-binary.ts --target windows-x64 --package",
-    "build:binary:windows-arm64": "bun scripts/build-binary.ts --target windows-arm64 --package"
+    "build:binary:windows-arm64": "bun scripts/build-binary.ts --target windows-arm64 --package",
+    "build:desktop:darwin-arm64": "bun scripts/build-desktop.ts --target darwin-arm64",
+    "build:desktop:darwin-x64": "bun scripts/build-desktop.ts --target darwin-x64",
+    "build:desktop:windows-x64": "bun scripts/build-desktop.ts --target windows-x64",
+    "build:desktop:linux-x64": "bun scripts/build-desktop.ts --target linux-x64",
+    "build:desktop": "bun scripts/build-desktop.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
