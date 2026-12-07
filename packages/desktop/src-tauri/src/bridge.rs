@@ -118,6 +118,11 @@ fn is_cancel(line: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(line).is_ok_and(|v| v["t"] == "cancel")
 }
 
+fn is_answer(line: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(line)
+        .is_ok_and(|v| v["t"] == "accept" || v["t"] == "decline")
+}
+
 fn write(entry: &mut Entry, line: &str) -> Result<(), String> {
     entry
         .child
@@ -174,6 +179,7 @@ pub fn transfer_start(
             }
         }
         app.state::<Bridges>().remove_if(&id, pid);
+        app.state::<crate::notify::Pending>().clear_transfer(&id);
         let _ = app.emit("bridge-exit", ExitPayload { id: &id, code });
     });
     Ok(())
@@ -194,6 +200,9 @@ pub fn transfer_write(
         write(entry, &line)?;
         entry.pid
     };
+    if is_answer(&line) {
+        app.state::<crate::notify::Pending>().clear_transfer(&id);
+    }
     if is_cancel(&line) {
         std::thread::spawn(move || {
             std::thread::sleep(CANCEL_GRACE);
@@ -248,6 +257,13 @@ mod tests {
         assert!(is_cancel(r#"{"t":"cancel"}"#));
         assert!(!is_cancel(r#"{"t":"accept"}"#));
         assert!(!is_cancel("cancel"));
+    }
+
+    #[test]
+    fn detects_answer_lines() {
+        assert!(is_answer(r#"{"t":"accept"}"#));
+        assert!(is_answer(r#"{"t":"decline"}"#));
+        assert!(!is_answer(r#"{"t":"cancel"}"#));
     }
 
     #[test]

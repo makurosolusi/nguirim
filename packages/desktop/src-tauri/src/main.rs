@@ -12,6 +12,11 @@ mod window;
 use std::time::Instant;
 use tauri::Manager;
 
+/// Tauri (tauri-runtime-wry 2.13) emits `ExitRequested { code: None }` only when a window was
+/// destroyed and none is left, and tao's macOS Cmd+Q / Dock Quit goes straight to
+/// `applicationWillTerminate` without it. So `window::on_event` flags a user close of the idle window,
+/// and only that flagged case is kept alive. Verify Cmd+Q / Dock Quit at runtime.
+///
 /// Tray-resident rule: only "the user closed the last window" keeps the app alive. An explicit exit
 /// code (tray Quit) or any exit nobody flagged as a window close (Cmd+Q, Dock Quit, logout, with or
 /// without a window) really quits.
@@ -35,6 +40,7 @@ fn main() {
         .manage(window::UiState::new(Instant::now()))
         .invoke_handler(tauri::generate_handler![
             window::ui_ready,
+            window::hide_window,
             bridge::transfer_start,
             bridge::transfer_write,
             files::reveal,

@@ -85,6 +85,14 @@ pub fn open(app: &AppHandle, to: Option<&str>) {
     }
 }
 
+/// Hides the main window (UI shortcut Cmd/Ctrl+W); transfers keep running.
+#[tauri::command]
+pub fn hide_window(app: AppHandle) {
+    if let Some(w) = app.get_webview_window(MAIN) {
+        let _ = w.hide();
+    }
+}
+
 /// Called by the UI when it has rendered: reveals the window and delivers any pending `navigate`.
 #[tauri::command]
 pub fn ui_ready(app: AppHandle, state: State<UiState>) {

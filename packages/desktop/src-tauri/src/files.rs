@@ -17,13 +17,14 @@ fn is_bundle(path: &Path) -> bool {
         .is_some_and(|e| BUNDLE_EXTS.iter().any(|b| e.eq_ignore_ascii_case(b)))
 }
 
-/// An absolute path that exists, resolved through symlinks.
+/// An absolute path that exists, resolved through symlinks. `dunce` drops the Windows `\\\\?\\` verbatim
+/// prefix, which Explorer and `open` reject.
 fn existing_abs(path: &str) -> Result<PathBuf, String> {
     let p = Path::new(path);
     if !p.is_absolute() {
         return Err("path must be absolute".into());
     }
-    p.canonicalize().map_err(|_| "path does not exist".to_string())
+    dunce::canonicalize(p).map_err(|_| "path does not exist".to_string())
 }
 
 /// A real, non-bundle directory.
@@ -52,7 +53,9 @@ pub fn reveal(app: AppHandle, path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn open_folder(app: AppHandle, path: String) -> Result<(), String> {
     let p = browsable_dir(&path)?;
-    app.opener().open_path(p.to_string_lossy(), None::<&str>).map_err(|e| format!("open folder: {e}"))
+    // macOS: ask Finder explicitly, so a directory is browsed and never launched by its own handler.
+    let with = if cfg!(target_os = "macos") { Some("Finder") } else { None };
+    app.opener().open_path(p.to_string_lossy(), with).map_err(|e| format!("open folder: {e}"))
 }
 
 fn to_strings(paths: Vec<tauri_plugin_dialog::FilePath>) -> Vec<String> {
