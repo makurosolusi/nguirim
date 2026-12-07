@@ -12,6 +12,13 @@ export const TEXT_AUTO_ACCEPT_BYTES = 1024 * 1024;
 
 type Phase = "idle" | "joining" | "offer" | "receiving";
 
+// C0/C1 controls and the bidi overrides/isolates the web sender refuses (web tar-files BIDI_CHARS):
+// a sender-chosen name must not reorder or hide text on the offer card.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: matching control characters is the point
+const UNSAFE_DISPLAY = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+/** A sender-chosen name made safe to show. */
+export const displayName = (name: string) => name.replace(UNSAFE_DISPLAY, "") || "Untitled";
+
 /** The folder that holds `path` (either separator). */
 const parentOf = (path: string) => path.replace(/[\\/][^\\/]*[\\/]?$/, "") || path;
 
@@ -32,17 +39,22 @@ export function createReceive(d: ControllerDeps) {
   /** Bumped per transfer: events of an older (declined, cancelled) run are ignored. */
   let gen = 0;
   let dest = "";
-  let destChanged = false;
+  /** Folder picked with Change on the Receive screen for this session; "" = the Settings folder. */
+  let chosenDest = "";
+  let cancelPending = false;
   let items: string[] = [];
   let text = "";
 
   const write = (t: "accept" | "decline" | "cancel") => {
-    const cmd = t === "accept" && destChanged ? { t, dest } : { t };
-    // `dest` on accept is additive (unknown fields are ignored); see the report for the bridge side.
-    run
-      ?.write(cmd as { t: typeof t })
-      .catch((err: unknown) => console.warn(`receive ${t}: ${String(err)}`));
+    if (!run) {
+      if (t === "cancel") cancelPending = phase === "joining";
+      return;
+    }
+    run.write({ t }).catch((err: unknown) => console.warn(`receive ${t}: ${String(err)}`));
   };
+  /** Where the next receive saves: Change pick, else Settings, else the OS Downloads folder. */
+  const destination = async () =>
+    chosenDest || d.settings().downloadDir || (await d.ipc.downloadDir());
   const fail = (sentence: string) => {
     phase = "idle";
     run = null;
@@ -82,15 +94,22 @@ export function createReceive(d: ControllerDeps) {
         return d.addRecent({ dir: "received", name, bytes, fileCount: 1, via, at: now() });
       }
       items = ev.items ?? [];
-      const o = offer as OfferInfo;
+      // A done without an offer (bridge bug) still lands on a sane done screen.
+      const o: OfferInfo = offer ?? {
+        kind: "files",
+        name: items[0] ? baseName(items[0]) : "Files",
+        fileCount: items.length,
+        bytes: 0,
+      };
+      const name = displayName(o.name);
       const size = o.size ?? o.bytes;
       const folder = items[0] ? parentOf(items[0]) : dest;
-      v.text("receive-done", `Saved ${o.name} (${formatBytes(size)}) in ${baseName(folder)}.`);
-      progress.summary("receive", o.name, size);
+      v.text("receive-done", `Saved ${name} (${formatBytes(size)}) in ${baseName(folder)}.`);
+      progress.summary("receive", name, size);
       v.go("receive-done");
       d.addRecent({
         dir: "received",
-        name: o.name,
+        name,
         bytes: size,
         fileCount: o.fileCount,
         via,
@@ -110,9 +129,10 @@ export function createReceive(d: ControllerDeps) {
     phase = "offer";
     const what = o.kind === "text" ? "text" : plural(o.fileCount, "file");
     const size = formatBytes(o.size ?? o.bytes);
-    v.text("offer", o.name);
+    const name = displayName(o.name);
+    v.text("offer", name);
     v.text("offer-meta", `${what} · ${size}`);
-    v.text("what", `${o.name} · ${what}`);
+    v.text("what", `${name} · ${what}`);
     v.text("dest", dest);
     v.go("receive-offer");
   };
@@ -137,18 +157,21 @@ export function createReceive(d: ControllerDeps) {
       const s = d.settings();
       const my = ++gen;
       phase = "joining";
-      destChanged = false;
+      cancelPending = false;
       offer = null;
       v.text("joining", "Joining and checking the code…");
       v.go("receive-joining");
       try {
-        dest = s.downloadDir || (await d.ipc.downloadDir());
+        dest = await destination();
         const progress = v.progress();
-        await d.hub.start(
+        const r = await d.hub.start(
           s.relayUrl,
           { t: "receive", code, dest, offline: s.offline },
           onEvent(my, s.offline, progress),
         );
+        if (my !== gen || (phase as Phase) === "idle") return; // a done or error came first
+        run = r; // Esc while joining needs the run before any event arrives
+        if (cancelPending) write("cancel");
       } catch (err) {
         console.warn(`receive: ${String(err)}`);
         if (my === gen) fail(CANT_START);
@@ -182,13 +205,22 @@ export function createReceive(d: ControllerDeps) {
       if (action === "accept") this.accept();
       else if (action === "decline") this.decline();
     },
+    /** Fill the "Saves to" line of the Receive screen. */
+    async showDest() {
+      try {
+        v.text("dest", await destination());
+      } catch (err) {
+        console.warn(`downloadDir: ${String(err)}`);
+      }
+    },
+    /** Change on the Receive screen: the folder for receives in this session (Settings keeps the default). */
     async changeDest() {
+      if (phase !== "idle") return;
       try {
         const picked = await d.ipc.invoke("pick_dest");
         if (!picked) return;
-        dest = picked;
-        destChanged = true;
-        v.text("dest", dest);
+        chosenDest = picked;
+        v.text("dest", picked);
       } catch (err) {
         console.warn(`pick_dest: ${String(err)}`);
         v.toast("The folder dialog could not open — change the folder in Settings.");

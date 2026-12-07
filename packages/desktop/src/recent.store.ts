@@ -52,8 +52,9 @@ export function loadRecent(store: KeyValue): RecentEntry[] {
     const v: unknown = JSON.parse(text);
     if (!Array.isArray(v)) return [];
     return v.flatMap((e) => clean(e as RecentEntry) ?? []).slice(0, MAX_RECENT);
-  } catch (err) {
-    console.warn(`recent: ${RECENT_KEY} is not JSON, starting empty (${String(err)})`);
+  } catch {
+    // The stored text may hold file names: log only that it was unreadable.
+    console.warn(`recent: ${RECENT_KEY} is not JSON, starting empty`);
     return [];
   }
 }

@@ -25,9 +25,14 @@ test("start sends the command line, swallows ready, routes events by id and ends
   });
   expect(a).toEqual(["code"]);
   expect(b).toEqual([]);
+  f.emit("bridge", { id: "t1", line: "42" }); // not an event object: dropped
+  f.emit("bridge", { id: "t1", line: "{oops" });
+  expect(a).toEqual(["code"]);
   f.line("t1", { t: "done" });
   f.line("t1", { t: "event", e: { type: "waiting" } }); // after done: ignored
   f.line("t1", "not json at all" as never);
+  f.emit("bridge", { id: "t1", line: "null" });
+  f.emit("bridge", { id: "t1", line: "[1,2]" });
   expect(a).toEqual(["code", "done"]);
   await run.write({ t: "cancel" });
   expect(f.writes()).toEqual([{ t: "cancel" }]);

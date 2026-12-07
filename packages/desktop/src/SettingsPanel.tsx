@@ -46,8 +46,9 @@ export function SettingsPanel() {
             </>
           }
         >
-          When there is no internet, send and receive with the same code over your Wi-Fi. Both
-          devices need nguirim with this turned on. Off by default while it is being tested.
+          Beta: when the relay can't be reached, send and receive with the same three-word code
+          directly over your Wi-Fi, still end-to-end encrypted. Both devices need nguirim with this
+          turned on and must be on the same network. Off by default while it is being tested.
         </SwitchRow>
       </Group>
       <Group title="System">

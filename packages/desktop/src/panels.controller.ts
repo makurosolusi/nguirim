@@ -34,6 +34,8 @@ export function bindPanels(o: {
   view: DesktopView;
   store: KeyValue;
   ua: string;
+  /** Runs when a panel closes (settings may have changed). */
+  onClose?: () => void;
 }) {
   let open: PanelName | null = null;
   let opener: HTMLElement | null = null;
@@ -72,7 +74,9 @@ export function bindPanels(o: {
 
   const renderRecentNow = () => renderRecent(loadRecent(o.store), Date.now());
 
-  const show = (name: PanelName | null) => {
+  /** Open `name` (null closes); `restoreFocus: false` leaves focus to whoever shows next. */
+  const show = (name: PanelName | null, restoreFocus = true) => {
+    const closing = Boolean(open) && !name;
     if (name && !open) opener = document.activeElement as HTMLElement | null;
     open = name;
     setShown("main", !name);
@@ -84,9 +88,10 @@ export function bindPanels(o: {
     if (name === "recent") renderRecentNow();
     if (name) $<HTMLElement>(`[data-show="panel-${name}"] [data-panel-focus]`)?.focus();
     else {
-      opener?.focus();
+      if (restoreFocus) opener?.focus();
       opener = null;
     }
+    if (closing) o.onClose?.();
   };
 
   // Switches save at once; system ones also tell Rust and roll back if it refuses.
@@ -138,7 +143,10 @@ export function bindPanels(o: {
       if (hint) hint.dataset.tone = url === null ? "error" : "muted";
       input?.setAttribute("aria-invalid", String(url === null));
       if (url === null)
-        return setText("relay-hint", "Use an address like https://relay.example.com.");
+        return setText(
+          "relay-hint",
+          "Use an https:// address like https://relay.example.com (http:// only on your own network).",
+        );
       saveSettings(o.store, { relayUrl: url });
       if (input) input.value = url;
       setText(

@@ -38,7 +38,6 @@ export function fakeIpc(answer: (cmd: { t: string }) => BridgeEvent[] = () => []
       return () => undefined;
     },
     downloadDir: async () => "/home/me/Downloads",
-    hide: async () => undefined,
   };
   return {
     ipc,

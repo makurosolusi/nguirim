@@ -64,6 +64,8 @@ export function createSend(d: ControllerDeps) {
   let run: BridgeRun | null = null;
   let code = "";
   let link = "";
+  /** Esc pressed before the bridge process existed: cancel as soon as it does. */
+  let cancelPending = false;
 
   const server = () => d.settings().relayUrl;
   const busy = () => phase !== "idle";
@@ -123,8 +125,11 @@ export function createSend(d: ControllerDeps) {
     v.text("creating", offline ? "Creating a code…" : "Creating a code on the relay…");
     v.text("what", what);
     v.go("send-creating");
+    cancelPending = false;
+    let ended = false;
     const onEvent = (ev: BridgeEvent, r: BridgeRun) => {
       run = r;
+      if (ev.t === "done" || (ev.t === "error" && ev.fatal)) ended = true;
       if (ev.t === "code") {
         code = ev.code;
         link = ev.offline ? "" : `${server() || DEFAULT_RELAY}/app/#${code}`;
@@ -166,6 +171,7 @@ export function createSend(d: ControllerDeps) {
         );
         progress.summary("send", what, total);
         v.go("send-done");
+        clearList(); // the next pick or drop starts a fresh list
         d.addRecent({
           dir: "sent",
           name: what,
@@ -180,7 +186,10 @@ export function createSend(d: ControllerDeps) {
       }
     };
     try {
-      await d.hub.start(server(), cmd, onEvent); // `run` arrives with the first event
+      const r = await d.hub.start(server(), cmd, onEvent);
+      if (ended) return;
+      run = r; // events may not have come yet: Esc during "creating" needs the run now
+      if (cancelPending) cancel();
     } catch (err) {
       console.warn(`send: ${String(err)}`);
       fail(CANT_START);
@@ -188,15 +197,24 @@ export function createSend(d: ControllerDeps) {
   };
 
   const cancel = () => {
-    run
-      ?.write({ t: "cancel" })
-      .catch((err: unknown) => console.warn(`send cancel: ${String(err)}`));
+    if (!run) {
+      cancelPending = phase === "creating";
+      return;
+    }
+    run.write({ t: "cancel" }).catch((err: unknown) => console.warn(`send cancel: ${String(err)}`));
+  };
+
+  const clearList = () => {
+    paths = [];
+    plans.clear();
+    planSeq++;
+    render();
   };
 
   const pick = (cmd: "pick_files" | "pick_folder") => {
     if (busy()) return v.toast(BUSY);
     d.ipc.invoke(cmd).then(
-      (picked) => picked && add(picked),
+      (picked) => add(typeof picked === "string" ? [picked] : (picked ?? [])),
       (err: unknown) => {
         console.warn(`${cmd}: ${String(err)}`);
         v.toast("The file dialog could not open — drop the files on the window instead.");
@@ -216,12 +234,7 @@ export function createSend(d: ControllerDeps) {
       render();
       if (paths.length === 0) v.focus('[data-action="pick-files"]');
     },
-    clear() {
-      paths = [];
-      plans.clear();
-      planSeq++;
-      render();
-    },
+    clear: clearList,
     sendFiles() {
       if (paths.length === 0) return v.toast("Choose files or a folder first.");
       const names = paths.map((p) => plans.get(p)?.name ?? baseName(p));
@@ -258,7 +271,7 @@ export function createSend(d: ControllerDeps) {
       if (link) v.copy(link, "Link copied.", "Copy failed — select the link and copy it by hand.");
     },
     restart() {
-      this.clear();
+      clearList();
       v.go("send-idle");
     },
   };

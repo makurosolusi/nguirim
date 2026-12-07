@@ -83,6 +83,8 @@ test("send: code with link and QR, then progress, done summary and a recent entr
     { dir: "sent", name: "a.jpg and 1 more", bytes: 3147776, fileCount: 13, via: "lan", at: 1000 },
   ]);
   expect(JSON.stringify(recent)).not.toContain("sapi");
+  expect(v.rows()).toEqual([]); // the list starts fresh for the next send
+  expect(v.shown.picked).toBe(false);
 });
 
 test("an offline code hides the relay link; Esc cancels while waiting", async () => {
@@ -149,4 +151,12 @@ test("a failed plan drops the unmeasurable paths and shows the bridge's sentence
   send.pickFiles();
   await tick();
   expect(f.started().at(-1)).toEqual({ t: "plan", paths: ["/picked.txt"] });
+});
+
+test("Esc while the code is being created cancels as soon as the bridge exists", async () => {
+  const { f, send } = await setup(() => []);
+  send.sendText("hi");
+  expect(send.escape()).toBe(true);
+  await tick();
+  expect(f.writes()).toEqual([{ t: "cancel" }]);
 });

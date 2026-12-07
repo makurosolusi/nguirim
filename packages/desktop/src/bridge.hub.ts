@@ -75,13 +75,20 @@ export async function createBridgeHub(
     runs.set(id, {
       line(raw) {
         if (ended) return;
-        let ev: BridgeEvent;
+        let parsed: unknown;
         try {
-          ev = JSON.parse(raw) as BridgeEvent;
-        } catch (err) {
-          console.warn(`bridge ${id}: ignored a line that is not JSON (${String(err)})`);
-          return;
+          parsed = JSON.parse(raw);
+        } catch {
+          // The line may hold file names: log only that it was dropped, never its text.
+          return console.warn(`bridge ${id}: ignored a line that is not JSON`);
         }
+        if (
+          !parsed ||
+          typeof parsed !== "object" ||
+          typeof (parsed as { t?: unknown }).t !== "string"
+        )
+          return console.warn(`bridge ${id}: ignored a line that is not an event object`);
+        const ev = parsed as BridgeEvent;
         if (!ready) {
           if (ev.t !== "ready") return console.warn(`bridge ${id}: event before ready ignored`);
           ready = true;

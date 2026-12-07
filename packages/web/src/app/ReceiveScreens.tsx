@@ -42,6 +42,7 @@ function ReceiveIdle({ desktop }: { desktop: boolean }) {
           {HINT_EMPTY}
         </p>
       </div>
+      {desktop && <DestLine change />}
       <Button action="receive" className="w-full">
         <Download aria-hidden="true" /> Receive
       </Button>
@@ -55,15 +56,17 @@ function ReceiveIdle({ desktop }: { desktop: boolean }) {
   );
 }
 
-/** Desktop: where Accept saves, with a Change button. */
-const DestLine = () => (
-  <div className="flex items-center gap-2 text-sm">
+/** Desktop: where received files go; Change (Receive screen only) picks another folder first. */
+const DestLine = ({ change = false }: { change?: boolean }) => (
+  <div className="flex min-h-8 items-center gap-2 text-sm">
     <FolderOpen aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
     <span className="shrink-0 text-muted-foreground">Saves to</span>
     <span data-text="dest" className="min-w-0 flex-1 truncate font-medium" />
-    <Button action="change-dest" variant="ghost" size="sm" aria-label="Change the folder">
-      Change
-    </Button>
+    {change && (
+      <Button action="change-dest" variant="ghost" size="sm" aria-label="Change the folder">
+        Change
+      </Button>
+    )}
   </div>
 );
 

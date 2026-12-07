@@ -34,17 +34,26 @@ export const DEFAULT_SETTINGS: Settings = {
   onboarded: false,
 };
 
-/** "" or an http(s) URL without credentials, trimmed; null when invalid. */
+/** Hosts where plain http is acceptable: this machine and private LAN addresses. */
+const LOCAL_HOST =
+  /^(localhost|.+\.local|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[::1\]|\[f[cd][0-9a-f:]*\])$/i;
+
+/**
+ * "" or a relay base URL, trimmed and without a trailing slash; null when invalid. https anywhere,
+ * http only for localhost / private LAN hosts; no credentials, query or fragment.
+ */
 export function normalizeRelayUrl(input: string): string | null {
   const s = input.trim();
   if (!s) return "";
+  let u: URL;
   try {
-    const u = new URL(s);
-    if (!/^https?:$/.test(u.protocol) || u.username || u.password) return null;
-    return s.replace(/\/+$/, "");
+    u = new URL(s);
   } catch {
     return null; // not a URL at all: the caller shows the validation message
   }
+  if (u.username || u.password || u.search || u.hash || /[?#]/.test(s)) return null;
+  if (u.protocol === "http:" ? !LOCAL_HOST.test(u.hostname) : u.protocol !== "https:") return null;
+  return s.replace(/\/+$/, "");
 }
 
 const pick = <K extends keyof Settings>(raw: Record<string, unknown>, k: K): Settings[K] =>
@@ -58,8 +67,9 @@ export function loadSettings(store: KeyValue): Settings {
     try {
       const v: unknown = JSON.parse(text);
       if (v && typeof v === "object") raw = v as Record<string, unknown>;
-    } catch (err) {
-      console.warn(`settings: ${SETTINGS_KEY} is not JSON, using defaults (${String(err)})`);
+    } catch {
+      // Do not echo the parse error: it quotes the stored text.
+      console.warn(`settings: ${SETTINGS_KEY} is not JSON, using defaults`);
     }
   }
   const s = Object.fromEntries(

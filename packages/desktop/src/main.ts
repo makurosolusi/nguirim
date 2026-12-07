@@ -31,10 +31,12 @@ async function boot(ipc: Ipc): Promise<void> {
   const view = {
     ...base,
     go(state: Parameters<typeof base.go>[0]) {
+      if (state === "receive-offer" && panels.open() !== "onboarding") {
+        panels.show(null, false); // close without restoring focus: the offer heading takes it
+        shell.switchTo("receive");
+      }
       base.go(state);
-      if (state !== "receive-offer") return;
-      if (panels.open() !== "onboarding") panels.show(null);
-      shell.switchTo("receive");
+      if (state === "receive-idle") void receive.showDest();
     },
   };
   const deps = {
@@ -46,7 +48,7 @@ async function boot(ipc: Ipc): Promise<void> {
   };
   const send = createSend(deps);
   const receive = createReceive(deps);
-  const panels = bindPanels({ ipc, hub, view, store, ua });
+  const panels = bindPanels({ ipc, hub, view, store, ua, onClose: () => void receive.showDest() });
   const dialog = $<HTMLDialogElement>("[data-shortcuts]");
 
   setText("mod", mac ? "⌘" : "Ctrl");
@@ -120,7 +122,10 @@ async function boot(ipc: Ipc): Promise<void> {
   const toTab = (mode: "send" | "receive") => {
     panels.show(null);
     shell.switchTo(mode);
-    if (mode === "receive" && !receive.busy()) input.focus();
+    if (mode === "receive" && !receive.busy()) {
+      void receive.showDest();
+      input.focus();
+    }
   };
   document.addEventListener("keydown", (e) => {
     const action = shortcutFor(e, mac);
@@ -132,8 +137,10 @@ async function boot(ipc: Ipc): Promise<void> {
       return;
     }
     if (action === "escape") {
-      if (panels.open() && panels.open() !== "onboarding") panels.show(null);
-      else if (shell.active() === "send") send.escape();
+      // A panel (or the welcome) only closes on Esc; it never cancels a transfer behind it.
+      if (panels.open()) {
+        if (panels.open() !== "onboarding") panels.show(null);
+      } else if (shell.active() === "send") send.escape();
       else receive.escape();
       return;
     }
@@ -148,7 +155,7 @@ async function boot(ipc: Ipc): Promise<void> {
     else if (action === "settings") panels.show(panels.open() === "settings" ? null : "settings");
     else if (action === "help") dialog.showModal();
     else if (action === "hide")
-      ipc.hide().catch((err: unknown) => console.warn(`hide: ${String(err)}`));
+      ipc.invoke("hide_window").catch((err: unknown) => console.warn(`hide: ${String(err)}`));
   });
 
   // Drops onto the window (Tauri gives real paths) and pre-filled paths from Finder / the tray.
@@ -183,6 +190,7 @@ async function boot(ipc: Ipc): Promise<void> {
     ipc.listen("notification-action", ({ id, action }) => receive.notification(id, action)),
   ]);
 
+  void receive.showDest();
   if (!loadSettings(store).onboarded) panels.show("onboarding");
   else shell.switchTo("send");
 }

@@ -39,7 +39,14 @@ test("settings: defaults with offline off, merge on save, bad values fall back",
 test("relay URL: empty is the default, http(s) only, no credentials, no trailing slash", () => {
   expect(normalizeRelayUrl("  ")).toBe("");
   expect(normalizeRelayUrl(" https://relay.test/ ")).toBe("https://relay.test");
+  expect(normalizeRelayUrl("https://relay.test?")).toBeNull();
   expect(normalizeRelayUrl("http://10.0.0.2:8080")).toBe("http://10.0.0.2:8080");
+  expect(normalizeRelayUrl("http://localhost:3000/")).toBe("http://localhost:3000");
+  expect(normalizeRelayUrl("http://192.168.1.5")).toBe("http://192.168.1.5");
+  expect(normalizeRelayUrl("http://relay.test")).toBeNull();
+  expect(normalizeRelayUrl("http://8.8.8.8")).toBeNull();
+  expect(normalizeRelayUrl("https://relay.test/?x=1")).toBeNull();
+  expect(normalizeRelayUrl("https://relay.test/#frag")).toBeNull();
   expect(normalizeRelayUrl("ftp://relay.test")).toBeNull();
   expect(normalizeRelayUrl("https://user:pw@relay.test")).toBeNull();
   expect(normalizeRelayUrl("relay.test")).toBeNull();

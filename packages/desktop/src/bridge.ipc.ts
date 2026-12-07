@@ -5,13 +5,15 @@ export interface IpcCommands {
   transfer_start: { args: { id: string; server: string; commandLine: string }; result: undefined };
   transfer_write: { args: { id: string; line: string }; result: undefined };
   ui_ready: { args: undefined; result: undefined };
+  /** Hide the window (the tray keeps the app). */
+  hide_window: { args: undefined; result: undefined };
   reveal: { args: { path: string }; result: undefined };
   open_folder: { args: { path: string }; result: undefined };
   set_launch_at_login: { args: { on: boolean }; result: undefined };
   set_finder_action: { args: { on: boolean }; result: undefined };
-  /** Native dialogs: null when the person cancels. */
-  pick_files: { args: undefined; result: string[] | null };
-  pick_folder: { args: undefined; result: string[] | null };
+  /** Native dialogs: empty / null when the person cancels. */
+  pick_files: { args: undefined; result: string[] };
+  pick_folder: { args: undefined; result: string | null };
   pick_dest: { args: undefined; result: string | null };
 }
 
@@ -41,8 +43,6 @@ export interface Ipc {
   listen<E extends IpcEvent>(event: E, fn: (payload: IpcEvents[E]) => void): Promise<() => void>;
   /** The OS Downloads folder (absolute). */
   downloadDir(): Promise<string>;
-  /** Hide the window (the tray keeps the app). */
-  hide(): Promise<void>;
 }
 
 /** The slice of `window.__TAURI__` this file uses. */
@@ -52,7 +52,6 @@ interface TauriGlobal {
     listen(event: string, fn: (e: { payload: unknown }) => void): Promise<() => void>;
   };
   path: { downloadDir(): Promise<string> };
-  window: { getCurrentWindow(): { hide(): Promise<void> } };
 }
 
 /** The Tauri IPC, or null when the page runs outside the desktop app (e.g. a plain browser). */
@@ -64,6 +63,5 @@ export function tauriIpc(g: { __TAURI__?: TauriGlobal } = globalThis as never): 
       t.core.invoke(cmd, args[0] as Record<string, unknown> | undefined) as never,
     listen: (event, fn) => t.event.listen(event, (e) => fn(e.payload as never)),
     downloadDir: () => t.path.downloadDir(),
-    hide: () => t.window.getCurrentWindow().hide(),
   };
 }

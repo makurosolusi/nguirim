@@ -102,17 +102,47 @@ test("Decline (or Esc) answers once, goes back, and ignores the old run's events
   expect(receive.escape()).toBe(false);
 });
 
-test("notification Accept for this transfer accepts; Change sends the chosen folder with accept", async () => {
-  const { f, v, receive } = await setup(() => [FILES]);
-  await receive.receive("sapi-kuda-kerbau");
-  await tick();
+test("Change on the Receive screen puts the chosen folder into the receive command", async () => {
+  const { f, v, receive } = await setup(() => [FILES], { downloadDir: "/data/in" });
+  await receive.showDest();
+  expect(v.texts.dest).toBe("/data/in");
   f.results.pick_dest = "/mnt/usb";
   await receive.changeDest();
   expect(v.texts.dest).toBe("/mnt/usb");
+  await receive.receive("sapi-kuda-kerbau");
+  await tick();
+  expect(f.started()[0]?.dest).toBe("/mnt/usb");
+  expect(v.texts.dest).toBe("/mnt/usb"); // the offer card shows it read-only
   receive.notification("someone-else", "accept");
   expect(f.writes()).toEqual([]);
   receive.notification(f.ids()[0] ?? "", "accept");
-  expect(f.writes()).toEqual([{ t: "accept", dest: "/mnt/usb" }]);
+  expect(f.writes()).toEqual([{ t: "accept" }]);
+});
+
+test("Esc while joining cancels even before the bridge has printed anything", async () => {
+  const { f, receive } = await setup(() => []);
+  const started = receive.receive("sapi-kuda-kerbau");
+  expect(receive.escape()).toBe(true);
+  await started;
+  await tick();
+  expect(f.writes()).toEqual([{ t: "cancel" }]);
+});
+
+test("offer names lose control and bidi characters; a done without an offer does not throw", async () => {
+  const evil: BridgeEvent = {
+    t: "offer",
+    offer: { kind: "files", name: "invoice\u202egnp.exe\u0007", fileCount: 1, bytes: 10 },
+  };
+  const { f, v, receive } = await setup(() => [evil]);
+  await receive.receive("sapi-kuda-kerbau");
+  await tick();
+  expect(v.texts.offer).toBe("invoicegnp.exe");
+  const bare = await setup(() => [{ t: "done", items: ["/home/me/Downloads/x.bin"] }]);
+  await bare.receive.receive("sapi-kuda-kerbau");
+  await tick();
+  expect(bare.v.last()).toBe("receive-done");
+  expect(bare.v.texts["receive-done"]).toBe("Saved x.bin (0 B) in Downloads.");
+  expect(f.ids()).toHaveLength(1);
 });
 
 test("bridge errors become web sentences; disk space keeps the bridge's own", async () => {
