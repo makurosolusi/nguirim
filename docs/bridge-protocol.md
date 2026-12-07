@@ -68,8 +68,9 @@ The rendezvous itself is `docs/protocol.md` §11.
   network instead and emits `code {offline:true}` followed by `mode {offline:true}`. Relay codes still
   come with `code {offline:false}`. Data then goes over LAN (`done.via` is `lan`).
 - Receiver `offline: true`: looks for the sender on the local network first (about 1.5 s). If found and
-  paired it emits `mode {offline:true}` before `offer`. If nobody answers, or no answer can be reached
-  (`NETWORK`), it falls back to the relay, again bounded to 4 s. Wrong codes are not retried on the relay.
+  paired it emits `mode {offline:true}` before `offer`. If nobody answers, or no candidate pairs within
+  10 s (unreachable, junk, or wrong code), it still tries the relay, bounded to 4 s. If the relay fails
+  too, an offline `WRONG_CODE` is reported in preference to the relay's error.
 - Offline errors: sender `WRONG_CODE` after 3 wrong attempts ("Someone tried wrong codes — start again."),
   receiver `WRONG_CODE` after 3 ("… ask for a new code."), receiver `NETWORK` "Couldn't find the sender on
   this network.".
