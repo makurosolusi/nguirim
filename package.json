@@ -10,7 +10,7 @@
     "dev": "bun run build:web && bun --watch packages/server/src/main.ts",
     "cli": "bun packages/cli/src/main.ts",
     "test": "bun run --filter '*' --sequential test && bun test ./scripts",
-    "typecheck": "tsc -p tsconfig.json --noEmit && bun run --cwd packages/web typecheck",
+    "typecheck": "tsc -p tsconfig.json --noEmit && bun run --cwd packages/web typecheck && bun run --cwd packages/desktop typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",
     "build:web": "bun run --cwd packages/web build",
