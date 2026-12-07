@@ -23,6 +23,7 @@ Saved report.pdf
 - [Features](#features)
 - [Quick start](#quick-start)
 - [Web app](#web-app)
+- [Desktop app](#desktop-app)
 - [CLI](#cli)
 - [How it works](#how-it-works)
 - [Security and privacy](#security-and-privacy)
@@ -94,6 +95,20 @@ Limits and browser support:
 - Chromium browsers save straight to disk. Other browsers download through a service worker. Without one, the file is built in memory, and offers over 200 MB are refused with "use Chrome or the CLI". For large files, use Chromium or the CLI.
 - Several files or a folder arrive as a `.zip`.
 - Needs Safari 17.4, Chrome 116 or Firefox 124 or newer. Firefox and Safari are tested by hand only; automated tests run in Chrome. iPhone has not been tested on a device yet.
+
+## Desktop app
+
+A window and tray icon for macOS, Windows and Linux (`.deb`): drop files, get a code, accept what arrives. It works with the web app and the CLI in both directions. Optional offline transfers on the local network are in beta.
+
+The builds are not code-signed, so your OS warns on first launch, and the first run asks for local network access. There is no auto-updater. Windows and Linux builds are untested. Installers are the artifacts of the `desktop` workflow; to build one yourself:
+
+```sh
+bun run build:desktop
+```
+
+Install steps, first-run notes, settings, shortcuts and limits: [docs/desktop.md](docs/desktop.md).
+
+![nguirim desktop app](ASSETS_README/desktop-send-light.png)
 
 ## CLI
 
