@@ -2,7 +2,7 @@
 
 All notable changes to nguirim are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-07
 
 ### Added
 

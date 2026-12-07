@@ -9,7 +9,7 @@ The builds are **not code-signed**, so your OS warns once on first launch. Only 
 
 ## Install
 
-There is no download on the release page yet. Installers are the artifacts of the `desktop` workflow run for a `v*` tag (GitHub → Actions → desktop). Or [build from source](#build-from-source).
+Download the installer for your system from the [latest release](https://github.com/makurosolusi/nguirim/releases/latest) (`.dmg` for macOS, `.msi`/`-setup.exe` for Windows, `.deb` for Linux), or [build from source](#build-from-source).
 
 ### macOS
 

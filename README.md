@@ -100,7 +100,7 @@ Limits and browser support:
 
 A window and tray icon for macOS, Windows and Linux (`.deb`): drop files, get a code, accept what arrives. It works with the web app and the CLI in both directions. Optional offline transfers on the local network are in beta.
 
-The builds are not code-signed, so your OS warns on first launch, and the first run asks for local network access. There is no auto-updater. Windows and Linux builds are untested. Installers are the artifacts of the `desktop` workflow; to build one yourself:
+The builds are not code-signed, so your OS warns on first launch, and the first run asks for local network access. There is no auto-updater. Windows and Linux builds are untested. Download the installer from the [latest release](https://github.com/makurosolusi/nguirim/releases/latest), or build one yourself:
 
 ```sh
 bun run build:desktop
