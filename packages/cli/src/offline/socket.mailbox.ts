@@ -50,6 +50,9 @@ export class SocketMailbox implements Mailbox {
   private failure: Error | null = null;
   private pending: Uint8Array = new Uint8Array(0);
   private confirmed = false;
+  private reported = false;
+  /** True once our own `confirm` went out: from then on the peer could test one guess of the code. */
+  confirmSent = false;
   private stop = new AbortController();
   readonly signal: AbortSignal;
 
@@ -58,6 +61,8 @@ export class SocketMailbox implements Mailbox {
     readonly role: Role,
     readonly nameplate: string,
     userSignal?: AbortSignal,
+    /** Called once, synchronously, when this handshake fails as a wrong code (abort sent, or junk). */
+    private onWrongCode?: () => void,
   ) {
     this.signal = userSignal ? AbortSignal.any([userSignal, this.stop.signal]) : this.stop.signal;
     this.signal.addEventListener("abort", () =>
@@ -70,6 +75,8 @@ export class SocketMailbox implements Mailbox {
 
   /** Post one message as a JSON line; `detached` still posts after the user aborted. */
   post(msg: MailboxMessage, detached = false): Promise<void> {
+    if (msg.t === "abort" && msg.code === ErrorCode.WRONG_CODE) this.reportWrongCode();
+    if (msg.t === "confirm") this.confirmSent = true;
     if (!detached && this.signal.aborted)
       return Promise.reject(networkError(`offline post ${msg.t} (aborted)`));
     if (this.socket.destroyed || this.socket.writableEnded)
@@ -131,8 +138,15 @@ export class SocketMailbox implements Mailbox {
   /** A peer that sends junk ends the mailbox; queued messages are still delivered first. */
   private bad(what: string): void {
     const code = this.confirmed ? ErrorCode.INTEGRITY : ErrorCode.WRONG_CODE;
+    if (code === ErrorCode.WRONG_CODE) this.reportWrongCode();
     this.fail(transferError(code, this.role, new Error(`offline mailbox: ${what}`)));
     this.socket.destroy();
+  }
+
+  private reportWrongCode(): void {
+    if (this.reported) return;
+    this.reported = true;
+    this.onWrongCode?.();
   }
 
   private fail(err: Error): void {

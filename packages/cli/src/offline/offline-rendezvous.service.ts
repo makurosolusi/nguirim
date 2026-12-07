@@ -25,6 +25,7 @@ import {
   OFFLINE_MAX_PENDING,
   OFFLINE_PAKE_IDLE_MS,
   OFFLINE_PRECHECK_MS,
+  OFFLINE_RECEIVE_DEADLINE_MS,
   PAIRING_TTL_S,
   pickWord,
 } from "@nguirim/shared";
@@ -109,7 +110,14 @@ export function offlineSendRendezvous(
       if (settled || pending.size >= OFFLINE_MAX_PENDING) return void socket.destroy();
       pending.add(socket);
       const timer = idleGuard(socket);
-      const mailbox = new SocketMailbox(socket, "send", nameplate, opts.signal);
+      // The budget slot is taken synchronously when the mismatch is detected, so parallel
+      // guesses cannot get more than OFFLINE_MAX_FAILURES answers before everything closes.
+      const mailbox = new SocketMailbox(socket, "send", nameplate, opts.signal, () => {
+        if (settled) return;
+        failures++;
+        log(`offline: wrong code attempt ${failures} of ${OFFLINE_MAX_FAILURES}`);
+        if (failures >= OFFLINE_MAX_FAILURES) settle(() => rejectWin(tooManyWrongCodes()));
+      });
       try {
         const session = await (await senderPake(mailbox, secret))();
         clearTimeout(timer);
@@ -117,25 +125,28 @@ export function offlineSendRendezvous(
         if (settled) return void mailbox.close();
         winner = mailbox;
         settle(() => resolveWin(session));
-      } catch (err) {
+      } catch {
+        // Wrong codes were counted by the mailbox hook; idle or closed early is not a guess.
         clearTimeout(timer);
         pending.delete(socket);
         socket.destroy();
-        if (settled || !isWrongCode(err)) return; // idle or closed early: not a guess
-        failures++;
-        log(`offline: wrong code attempt ${failures} of ${OFFLINE_MAX_FAILURES}`);
-        if (failures >= OFFLINE_MAX_FAILURES) settle(() => rejectWin(tooManyWrongCodes()));
       }
     });
-    server.on("error", (e) => settle(() => rejectWin(networkError("offline listener", e))));
-    await new Promise<void>((resolve) => server.listen(0, resolve));
-    const { port } = server.address() as { port: number };
-    try {
-      responder = await respondDiscovery(nameplate, port, net, log);
-    } catch (err) {
-      shutdown();
+    const abandon = (err: Error): never => {
+      settle(() => rejectWin(err));
+      opts.signal?.removeEventListener("abort", onAbort);
       throw err;
-    }
+    };
+    server.on("error", (e) => settle(() => rejectWin(networkError("offline listener", e))));
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, () => {
+        server.off("error", reject);
+        resolve();
+      });
+    }).catch((e) => abandon(networkError("offline listen", e)));
+    const { port } = server.address() as { port: number };
+    responder = await respondDiscovery(nameplate, port, net, log).catch(abandon);
 
     const room: Mailbox = {
       role: "send",
@@ -181,33 +192,45 @@ function dial(c: Candidate, signal?: AbortSignal): Promise<Socket | null> {
 }
 
 /**
- * The receiver's rendezvous for `startReceive` over discovered `candidates`, tried in turn.
- * OFFLINE_MAX_FAILURES wrong codes end it ("ask for a new code"); none reachable is NETWORK.
+ * The receiver's rendezvous for `startReceive` over discovered `candidates`, tried in turn (at most
+ * OFFLINE_MAX_PENDING, all within `deadlineMs`). Only a handshake that got as far as our `confirm`
+ * counts as a wrong code (the peer could test a guess); junk before that just skips the candidate.
+ * OFFLINE_MAX_FAILURES wrong codes end it ("ask for a new code"); none paired is NETWORK.
  */
-export function offlineReceiveRendezvous(candidates: Candidate[]) {
+export function offlineReceiveRendezvous(
+  candidates: Candidate[],
+  deadlineMs = OFFLINE_RECEIVE_DEADLINE_MS,
+) {
   return async (code: ParsedCode, opts: ReceiveOptions): Promise<Session> => {
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), deadlineMs);
+    const signal = opts.signal ? AbortSignal.any([opts.signal, deadline.signal]) : deadline.signal;
     let failures = 0;
-    for (const c of candidates) {
-      if (opts.signal?.aborted) break;
-      const socket = await dial(c, opts.signal);
-      if (!socket) continue;
-      const timer = idleGuard(socket);
-      const mailbox = new SocketMailbox(socket, "receive", code.nameplate, opts.signal);
-      try {
-        const session = await receiverPake(mailbox, code.password);
-        clearTimeout(timer);
-        return session;
-      } catch (err) {
-        clearTimeout(timer);
-        socket.destroy();
-        if (!isWrongCode(err)) continue;
-        if (++failures >= OFFLINE_MAX_FAILURES)
-          throw new TransferError(
-            ErrorCode.WRONG_CODE,
-            `Wrong code ${OFFLINE_MAX_FAILURES} times — ask for a new code.`,
-            { cause: err },
-          );
+    try {
+      for (const c of candidates.slice(0, OFFLINE_MAX_PENDING)) {
+        if (signal.aborted) break;
+        const socket = await dial(c, signal);
+        if (!socket) continue;
+        const guard = idleGuard(socket);
+        const mailbox = new SocketMailbox(socket, "receive", code.nameplate, signal);
+        try {
+          const session = await receiverPake(mailbox, code.password);
+          clearTimeout(guard);
+          return session;
+        } catch (err) {
+          clearTimeout(guard);
+          socket.destroy();
+          if (!isWrongCode(err) || !mailbox.confirmSent) continue;
+          if (++failures >= OFFLINE_MAX_FAILURES)
+            throw new TransferError(
+              ErrorCode.WRONG_CODE,
+              `Wrong code ${OFFLINE_MAX_FAILURES} times — ask for a new code.`,
+              { cause: err },
+            );
+        }
       }
+    } finally {
+      clearTimeout(timer); // a returned session's mailbox must never see the deadline fire
     }
     if (failures > 0) throw transferError(ErrorCode.WRONG_CODE, "receive");
     throw new TransferError("NETWORK", "Couldn't find the sender on this network.", {

@@ -22,8 +22,9 @@ const MAX_RENAME_ATTEMPTS = 10_000;
 
 /**
  * Opens the receiver session. With `offline`, discovery on the local network runs first
- * (OFFLINE_DISCOVERY_MS); no sender found, or none reachable (NETWORK), falls back to the relay,
- * which then gets OFFLINE_RELAY_TIMEOUT_MS to answer.
+ * (OFFLINE_DISCOVERY_MS). If nobody answers or no candidate pairs (wrong code, unreachable, junk),
+ * the relay is still tried, bounded to OFFLINE_RELAY_TIMEOUT_MS; if that fails too, an offline
+ * WRONG_CODE is the more useful error to show.
  */
 async function openSession(cmd: ReceiveCommand, job: Job): Promise<ReceiveSession> {
   const { nameplate, password } = parseCode(cmd.code);
@@ -33,26 +34,29 @@ async function openSession(cmd: ReceiveCommand, job: Job): Promise<ReceiveSessio
     onEvent: job.onEvent,
     signal: job.signal,
   };
-  if (cmd.offline) {
-    const found = await discover(nameplate, { signal: job.signal });
-    if (found.length > 0) {
-      try {
-        const session = await job.transport.startReceive({
-          ...opts,
-          rendezvous: offlineReceiveRendezvous(found),
-        });
-        job.emitter.emit({ t: "mode", offline: true });
-        return session;
-      } catch (err) {
-        const network = err instanceof TransferError && err.code === "NETWORK";
-        if (!network || job.signal.aborted) throw err;
-        job.log("sender found on the local network but not reachable; trying the relay");
-      }
+  if (!cmd.offline) return job.transport.startReceive(opts);
+  let offlineError: unknown = null;
+  const found = await discover(nameplate, { signal: job.signal });
+  if (found.length > 0) {
+    try {
+      const session = await job.transport.startReceive({
+        ...opts,
+        rendezvous: offlineReceiveRendezvous(found),
+      });
+      job.emitter.emit({ t: "mode", offline: true });
+      return session;
+    } catch (err) {
+      if (job.signal.aborted) throw err;
+      offlineError = err;
+      job.log("no sender on the local network paired; trying the relay");
     }
   }
-  return job.transport.startReceive(
-    cmd.offline ? { ...opts, rendezvous: boundedRelayReceive() } : opts,
-  );
+  try {
+    return await job.transport.startReceive({ ...opts, rendezvous: boundedRelayReceive() });
+  } catch (relayError) {
+    const wrong = offlineError instanceof TransferError && offlineError.code === "WRONG_CODE";
+    throw wrong && !job.signal.aborted ? offlineError : relayError;
+  }
 }
 
 /** Reports `lan unreachable` when the sender offered LAN addresses but none answered (real transport only). */

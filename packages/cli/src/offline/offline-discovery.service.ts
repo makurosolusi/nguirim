@@ -77,8 +77,15 @@ const packet = (p: Packet) => JSON.stringify({ p: PROTOCOL_NAME, ...p });
 
 function bind(sock: Socket, port: number): Promise<void> {
   return new Promise((resolve, reject) => {
-    sock.once("error", (e) => reject(networkError(`offline discovery bind ${port}`, e)));
-    sock.bind(port, () => resolve());
+    const onError = (e: Error) => {
+      sock.close();
+      reject(networkError(`offline discovery bind ${port}`, e));
+    };
+    sock.once("error", onError);
+    sock.bind(port, () => {
+      sock.off("error", onError);
+      resolve();
+    });
   });
 }
 
@@ -133,19 +140,30 @@ export async function discover(
   });
   sock.setBroadcast(true);
   const query = packet({ t: "query", np: nameplate });
-  const ignoreSendError = () => undefined; // an unreachable interface just yields no answers
-  const sendAll = () => {
+  let closed = false;
+  /** Resolves once the datagram left (or failed: an unreachable interface just yields no answers). */
+  const sendTo = (host: string) =>
+    new Promise<void>((resolve) => {
+      if (closed) return resolve();
+      sock.send(query, net.port, host, () => resolve());
+    });
+  // One send at a time: the multicast interface applies to sends issued after it is set, so it
+  // must not change while an earlier datagram is still queued.
+  const sendAll = async () => {
     for (const ip of net.interfaces()) {
+      if (closed) return;
       try {
         sock.setMulticastInterface(ip);
-        sock.send(query, net.port, net.group, ignoreSendError);
-      } catch {}
+      } catch {
+        continue; // interface went away between listing and sending: skip it
+      }
+      await sendTo(net.group);
     }
-    sock.send(query, net.port, BROADCAST, ignoreSendError);
+    await sendTo(BROADCAST);
   };
   const timers: ReturnType<typeof setTimeout>[] = [];
   for (let i = 0; i < QUERY_COUNT && i * OFFLINE_QUERY_INTERVAL_MS < windowMs; i++)
-    timers.push(setTimeout(sendAll, i * OFFLINE_QUERY_INTERVAL_MS));
+    timers.push(setTimeout(() => void sendAll(), i * OFFLINE_QUERY_INTERVAL_MS));
   await new Promise<void>((resolve) => {
     const done = setTimeout(resolve, windowMs);
     opts.signal?.addEventListener("abort", () => {
@@ -154,6 +172,7 @@ export async function discover(
     });
   });
   for (const t of timers) clearTimeout(t);
+  closed = true;
   sock.close();
   return [...found.values()];
 }

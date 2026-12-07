@@ -57,3 +57,5 @@ export const OFFLINE_PAKE_IDLE_MS = 5000;
 export const OFFLINE_MAX_FAILURES = 3;
 /** With offline on, a relay that has not answered in this time counts as unreachable. */
 export const OFFLINE_RELAY_TIMEOUT_MS = 4000;
+/** Receiver: all offline candidates (connect + PAKE each) must pair within this, then the relay. */
+export const OFFLINE_RECEIVE_DEADLINE_MS = 10_000;
