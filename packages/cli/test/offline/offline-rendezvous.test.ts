@@ -2,9 +2,15 @@
 
 import { describe, expect, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
+import { createSocket } from "node:dgram";
 import { connect, createServer, type Socket } from "node:net";
 import { receiverPake, senderPake } from "@nguirim/core";
-import { generateSecretWords, OFFLINE_MAX_PENDING, parseCode } from "@nguirim/shared";
+import {
+  generateSecretWords,
+  OFFLINE_MAX_FAILURES,
+  OFFLINE_MAX_PENDING,
+  parseCode,
+} from "@nguirim/shared";
 import { type Candidate, discover } from "../../src/offline/offline-discovery.service.ts";
 import {
   offlineReceiveRendezvous,
@@ -17,6 +23,7 @@ import { testNet } from "./offline.harness.ts";
 const server = new URL("http://relay.invalid/"); // test-only: offline never contacts it
 const TEST_MS = 20_000;
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+const portOf = (srv: { address(): unknown }) => (srv.address() as { port: number }).port;
 
 async function dialRaw(c: Candidate): Promise<Socket> {
   const s = connect({ host: c.host, port: c.port });
@@ -121,7 +128,10 @@ describe("offline rendezvous", () => {
     "three wrong codes: the sender fails WRONG_CODE and the listener refuses connections",
     async () => {
       const s = await offlineSender(new Uint8Array(10));
-      for (let i = 0; i < 3; i++) expect(await wrongPake(s.listener, s.code)).toBe("WRONG_CODE");
+      expect(await wrongPake(s.listener, s.code)).toBe("WRONG_CODE");
+      expect(await wrongPake(s.listener, s.code)).toBe("WRONG_CODE");
+      // The third mismatch closes everything at once; that guess gets no answer at all.
+      expect(await wrongPake(s.listener, s.code)).toBe("NETWORK");
       const err = await s.sent.catch((e: Error) => e);
       expect(err).toMatchObject({ code: "WRONG_CODE" });
       expect((err as Error).message).toContain("Someone tried wrong codes");
@@ -207,4 +217,94 @@ describe("offline rendezvous", () => {
     },
     TEST_MS,
   );
+
+  test(
+    "junk candidates before our confirm are skipped, not counted as wrong codes",
+    async () => {
+      const data = new Uint8Array(randomBytes(20_000));
+      const s = await offlineSender(data);
+      const badPake = JSON.stringify({ t: "pake", sid: "AAAA", y: "AAAA" }); // wrong lengths
+      const junk = await Promise.all(
+        ["garbage\n", "garbage\n", `${badPake}\n`, `${badPake}\n`].map(async (line) => {
+          const srv = createServer((sock) => sock.end(line));
+          await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+          return srv;
+        }),
+      );
+      const spoofs = junk.map((j) => ({ host: "127.0.0.1", port: portOf(j) }));
+      const { got } = await receiveFrom(s.code, [...spoofs, s.listener]);
+      await s.sent;
+      expect(sha(got)).toBe(sha(data));
+      for (const j of junk) j.close();
+    },
+    TEST_MS,
+  );
+
+  test(
+    `at most ${OFFLINE_MAX_PENDING} candidates are tried`,
+    async () => {
+      let connections = 0;
+      const srv = createServer((sock) => {
+        connections++;
+        sock.destroy();
+      });
+      await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+      const many = Array.from({ length: 12 }, () => ({ host: "127.0.0.1", port: portOf(srv) }));
+      const err = await receiveFrom(`sapi-${generateSecretWords()}`, many).catch((e) => e);
+      expect(err).toMatchObject({ code: "NETWORK" });
+      expect(connections).toBe(OFFLINE_MAX_PENDING);
+      srv.close();
+    },
+    TEST_MS,
+  );
+
+  test(
+    "silent candidates end at the overall deadline",
+    async () => {
+      const held: Socket[] = [];
+      const silent = createServer((sock) => void held.push(sock));
+      await new Promise<void>((r) => silent.listen(0, "127.0.0.1", r));
+      const candidates = Array.from({ length: OFFLINE_MAX_PENDING }, () => ({
+        host: "127.0.0.1",
+        port: portOf(silent),
+      }));
+      const start = Date.now();
+      const err = await startReceive({
+        server,
+        code: `sapi-${generateSecretWords()}`,
+        rendezvous: offlineReceiveRendezvous(candidates, 1500),
+      }).catch((e) => e);
+      expect(err).toMatchObject({ code: "NETWORK" });
+      expect(Date.now() - start).toBeLessThan(3000);
+      for (const h of held) h.destroy();
+      silent.close();
+    },
+    TEST_MS,
+  );
+
+  test(
+    "parallel wrong guesses get at most OFFLINE_MAX_FAILURES answers",
+    async () => {
+      const s = await offlineSender(new Uint8Array(10));
+      const codes = await Promise.all(
+        Array.from({ length: OFFLINE_MAX_PENDING }, () => wrongPake(s.listener, s.code)),
+      );
+      const answered = codes.filter((c) => c === "WRONG_CODE").length;
+      expect(answered).toBeLessThanOrEqual(OFFLINE_MAX_FAILURES);
+      await expect(s.sent).rejects.toMatchObject({ code: "WRONG_CODE" });
+    },
+    TEST_MS,
+  );
+
+  test("a discovery port that cannot be bound rejects startSend instead of hanging", async () => {
+    const net = testNet();
+    const blocker = createSocket({ type: "udp4", reuseAddr: false });
+    await new Promise<void>((r) => blocker.bind(net.port, r));
+    try {
+      const p = startSend({ server, rendezvous: offlineSendRendezvous(net) });
+      await expect(p).rejects.toMatchObject({ code: "NETWORK" });
+    } finally {
+      blocker.close();
+    }
+  });
 });

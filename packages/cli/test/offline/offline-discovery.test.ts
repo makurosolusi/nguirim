@@ -115,6 +115,20 @@ describe("discover ↔ respondDiscovery on loopback", () => {
     }
   });
 
+  test("queries every listed interface in turn, even after one fails", async () => {
+    const net = testNet();
+    const r = await respondDiscovery("sapi", 4242, net);
+    // 192.0.2.1 (TEST-NET-1) is not a local address: its multicast send fails; loopback still goes.
+    const twoIfaces = { ...net, interfaces: () => ["192.0.2.1", "127.0.0.1"] };
+    try {
+      const found = await discover("sapi", { net: twoIfaces, windowMs: WINDOW_MS });
+      // A 127.0.0.1 source can only come from the loopback multicast query (broadcast leaves via the LAN).
+      expect(keys(found)).toContain("127.0.0.1:4242");
+    } finally {
+      r.close();
+    }
+  });
+
   test("abort ends discovery early", async () => {
     const ctl = new AbortController();
     const start = Date.now();

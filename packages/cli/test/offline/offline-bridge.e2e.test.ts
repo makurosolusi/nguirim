@@ -8,8 +8,12 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { OFFLINE_RELAY_TIMEOUT_MS } from "@nguirim/shared";
+import { senderPake } from "@nguirim/core";
+import { generateSecretWords, OFFLINE_RELAY_TIMEOUT_MS, parseCode } from "@nguirim/shared";
+import { respondDiscovery } from "../../src/offline/offline-discovery.service.ts";
+import { SocketMailbox } from "../../src/offline/socket.mailbox.ts";
 import { sha256File, startBridge } from "../bridge/bridge.harness.ts";
+import { startRelay } from "../transport/transport.harness.ts";
 
 const TEST_MS = 60_000;
 const MIB = 1024 * 1024;
@@ -118,5 +122,57 @@ test(
     expect(Date.now() - start).toBeLessThan(FALLBACK_MAX_MS);
     expect(await b.exit).toBe(1);
   },
+  TEST_MS,
+);
+
+/** Relay code from a sender bridge, while `nearby(np)` runs fake offline senders for its first word. */
+async function relayCodeWith(nearby: (np: string) => Promise<() => void>) {
+  const relay = startRelay({ rateCreatePerMin: 10_000, rateJoinPerMin: 10_000 });
+  const a = startBridge({ server: relay.url });
+  a.send({ t: "send", text: "via relay", offline: false });
+  const { code } = await a.waitFor("code");
+  const stop = await nearby(parseCode(code).nameplate);
+  const b = startBridge({ server: relay.url });
+  b.send({ t: "receive", code, dest: work, offline: true });
+  await b.waitFor("offer");
+  b.send({ t: "accept" });
+  expect(await b.waitFor("done")).toMatchObject({ text: "via relay" });
+  expect(b.events.some((e) => e.t === "mode")).toBe(false);
+  expect(await a.exit).toBe(0);
+  expect(await b.exit).toBe(0);
+  stop();
+  relay.stop();
+}
+
+test(
+  "spoofed `here` pointing at a garbage server: the relay code still arrives via the relay",
+  () =>
+    relayCodeWith(async (np) => {
+      const junk = createServer((s) => s.end("garbage\n"));
+      await new Promise<void>((r) => junk.listen(0, "127.0.0.1", r));
+      const spoof = await respondDiscovery(np, (junk.address() as { port: number }).port);
+      return () => {
+        spoof.close();
+        junk.close();
+      };
+    }),
+  TEST_MS,
+);
+
+test(
+  "an offline sender nearby with the same first word (wrong code): the relay is still tried",
+  () =>
+    relayCodeWith(async (np) => {
+      const other = createServer(async (sock) => {
+        const mb = new SocketMailbox(sock, "send", np);
+        await (await senderPake(mb, generateSecretWords()))().catch(() => undefined);
+      });
+      await new Promise<void>((r) => other.listen(0, r));
+      const here = await respondDiscovery(np, (other.address() as { port: number }).port);
+      return () => {
+        here.close();
+        other.close();
+      };
+    }),
   TEST_MS,
 );
