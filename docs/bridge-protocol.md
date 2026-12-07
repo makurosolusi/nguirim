@@ -10,7 +10,10 @@ The desktop app talks to the CLI through `nguirim-cli [-s <relay>] bridge`. Type
 - UTF-8 JSON, one object per line. stdin lines are capped at 4 MiB (longer: fatal `BAD_COMMAND`).
 - stdout carries events only. stderr carries logs without paths, names or text.
 - One transfer per process. `plan` and `probe` are one-shot.
-- Exit codes: `0` after `done`, `1` after a fatal `error`, `2` on protocol violation.
+- Exit codes: `0` after `done`, `1` after a fatal `error`, `2` on protocol violation (a stdin line over
+  4 MiB, or a second `send`/`receive`/`plan`/`probe` while one is running; both emit a fatal `BAD_COMMAND`).
+  Malformed JSON, invalid fields, an unknown `t` or `accept`/`decline` before an offer give a non-fatal
+  `BAD_COMMAND` and the bridge keeps running.
 - stdin EOF is treated as `cancel`. Rust kills the process if it has not exited 3 s after `cancel`.
 
 ## Versioning
@@ -46,6 +49,17 @@ are ignored; an unknown `t` gives a non-fatal `error` with `BAD_COMMAND`.
 | `probe` | `{multicast:"ok"\|"blocked"\|"error", listen:"ok"\|"error", detail?}`                   |
 | `error` | `{code, message, fatal}`                                                                |
 
+## Behavior notes
+
+- `cancel` (or stdin EOF) ends a running transfer with `done {cancelled:true}` and exit `0`.
+- A receiver that declines gets `done {declined:true}` (exit `0`); the sender sees fatal `REJECTED`.
+- `offline: true` is accepted and currently behaves like a relay transfer (`code.offline` is `false`);
+  `bridge-send.service.ts` / `bridge-receive.service.ts` each have one `openSession` function where the
+  offline rendezvous will plug in.
+- `lan {status:"unreachable"}` is emitted on the receiver when the sender offered LAN addresses and none answered.
+- `progress` is throttled to one event per 100 ms; the final one (`bytes === total`) always passes.
+- `probe` uses the offline discovery port and group as local constants for now.
+
 ## Error codes
 
 `error.code` is a `TransferErrorCode` (shared `ErrorCode` plus `NETWORK`, as raised by `TransferError`
@@ -56,4 +70,4 @@ is followed by exit code `1` (or `2` for a protocol violation).
 
 Receive mirrors `receive.command.ts`: free-space check, then decline if too small. Files are extracted
 into a temporary folder so cancel leaves no partial files. Text over 1 MiB is saved as `text.txt` in
-`dest` with auto-rename.
+`dest` with auto-rename. `done.items` are absolute paths of the final names.

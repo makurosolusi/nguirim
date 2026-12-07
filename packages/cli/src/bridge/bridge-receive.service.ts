@@ -1,0 +1,133 @@
+/** Bridge `receive`: nothing is written before `accept`; files go through a temp folder inside dest. */
+
+import { constants, copyFile, link, mkdir, mkdtemp, open, rm, unlink } from "node:fs/promises";
+import { join } from "node:path";
+import { type BridgeEvent, TMP_PREFIX } from "@nguirim/core";
+import { ErrorCode, parseCode } from "@nguirim/shared";
+import { extractTar, hasFreeSpace, writeFully } from "../archive/extract.service.ts";
+import { CliError, stripControl } from "../io/exit.service.ts";
+import { formatBytes } from "../io/format.view.ts";
+import { cliTransportEnv, type ReceiveSession } from "../transport/transport.env.ts";
+import { type Job, MAX_TEXT_BYTES, whenAborted } from "./bridge.protocol.ts";
+
+type Done = Extract<BridgeEvent, { t: "done" }>;
+type ReceiveCommand = { code: string; dest: string };
+
+const TEXT_FILE = "text";
+const TEXT_EXT = ".txt";
+const MAX_RENAME_ATTEMPTS = 10_000;
+
+/**
+ * Opens the receiver session. The only place that picks a rendezvous: offline discovery
+ * (before the relay) would be chosen here from the command's `offline` flag.
+ */
+function openSession(cmd: ReceiveCommand, job: Job): Promise<ReceiveSession> {
+  const { nameplate, password } = parseCode(cmd.code);
+  return job.transport.startReceive({
+    server: job.server,
+    code: `${nameplate}-${password}`,
+    onEvent: job.onEvent,
+    signal: job.signal,
+  });
+}
+
+/** Reports `lan unreachable` when the sender offered LAN addresses but none answered (real transport only). */
+function watchLan(job: Job): () => void {
+  const lan = cliTransportEnv.lan;
+  if (!lan) return () => undefined;
+  const dial = lan.dial;
+  lan.dial = async (hints, key, signal) => {
+    const socket = await dial(hints, key, signal);
+    if (!socket && hints.length > 0) job.emitter.emit({ t: "lan", status: "unreachable" });
+    return socket;
+  };
+  return () => {
+    lan.dial = dial;
+  };
+}
+
+/** Writes a long text as `text.txt` in dest without overwriting; returns the final path. */
+async function saveText(plain: ReadableStream<Uint8Array>, dest: string): Promise<string> {
+  await mkdir(dest, { recursive: true });
+  const tmp = await mkdtemp(join(dest, TMP_PREFIX));
+  try {
+    const part = join(tmp, "text");
+    const fh = await open(part, "wx", 0o644);
+    try {
+      for await (const chunk of plain) await writeFully(fh, chunk);
+    } finally {
+      await fh.close();
+    }
+    for (let n = 0; n < MAX_RENAME_ATTEMPTS; n++) {
+      const target = join(dest, `${TEXT_FILE}${n === 0 ? "" : ` (${n})`}${TEXT_EXT}`);
+      try {
+        await link(part, target);
+      } catch (e) {
+        const code = (e as NodeJS.ErrnoException).code;
+        if (code === "EEXIST") continue;
+        await copyFile(part, target, constants.COPYFILE_EXCL); // filesystem without hard links
+      }
+      await unlink(part);
+      return target;
+    }
+    throw new CliError(ErrorCode.INTERNAL, "No free name for the received text.");
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
+
+async function declineWith(session: ReceiveSession, error: CliError): Promise<never> {
+  try {
+    await session.reject();
+  } catch (rejectErr) {
+    error.cause = rejectErr; // surface the original reason; keep the failed reject as its cause
+  }
+  throw error;
+}
+
+/** Pairs, shows the offer, waits for accept/decline, then receives; resolves with the `done` event. */
+export async function runBridgeReceive(cmd: ReceiveCommand, job: Job): Promise<Done> {
+  const restore = watchLan(job);
+  try {
+    const session = await openSession(cmd, job);
+    const { offer } = session;
+    job.emitter.emit({ t: "offer", offer: { ...offer, name: stripControl(offer.name) } });
+    job.decision.open();
+    if (!(await Promise.race([job.decision.result, whenAborted(job.signal)]))) {
+      await session.reject();
+      return { t: "done", declined: true };
+    }
+    if (offer.kind === "text" && offer.bytes <= MAX_TEXT_BYTES) {
+      let text = "";
+      await session.accept(async (plain) => {
+        text = await new Response(plain).text();
+      });
+      return withVia(job, { t: "done", text });
+    }
+    if (!(await hasFreeSpace(cmd.dest, offer.bytes)))
+      await declineWith(
+        session,
+        new CliError(
+          ErrorCode.TOO_LARGE,
+          `Not enough free disk space for ${formatBytes(offer.bytes)} — free some space and try again.`,
+        ),
+      );
+    let items: string[] = [];
+    await session.accept(async (plain) => {
+      items =
+        offer.kind === "text"
+          ? [await saveText(plain, cmd.dest)]
+          : (await extractTar(plain, cmd.dest, { maxBytes: offer.bytes, force: false })).items.map(
+              (name) => join(cmd.dest, name),
+            );
+    });
+    return withVia(job, { t: "done", items });
+  } finally {
+    restore();
+  }
+}
+
+function withVia(job: Job, done: Done): Done {
+  const via = job.via();
+  return via ? { ...done, via } : done;
+}

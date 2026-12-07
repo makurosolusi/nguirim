@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import pkg from "../package.json" with { type: "json" };
+import { runBridge } from "./bridge/bridge.command.ts";
 import { parseCli } from "./cli.args.ts";
 import { resolveServer } from "./cli.config.ts";
 import { runConfig } from "./config.command.ts";
@@ -56,6 +57,7 @@ export async function run(argv: string[], rt: Runtime): Promise<number> {
       readFile: rt.readFile,
     });
     const ctx = { ...rt, server, transport: await rt.loadTransport() };
+    if (args.command === "bridge") return await runBridge(ctx);
     if (args.command === "send") await runSend(args.positionals, args.flags, ctx);
     else await runReceive(args.positionals, args.flags, ctx);
     return 0;

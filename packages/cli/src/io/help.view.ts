@@ -7,6 +7,7 @@ Usage:
   nguirim send -c                      send the clipboard
   nguirim <code>                       receive, e.g. nguirim sapi-kuda-kerbau
   nguirim update                       update nguirim
+  nguirim bridge                       JSON-lines mode for the desktop app (not for typing)
   nguirim config -s <url>              save the server (no -s: show it; --reset: back to default)
 
 Options:

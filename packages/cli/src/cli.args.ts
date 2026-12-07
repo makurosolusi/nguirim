@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { usageError } from "./io/exit.service.ts";
 import type { CommandFlags } from "./io/runtime.types.ts";
 
-export type Command = "send" | "receive" | "update" | "config" | "help" | "version";
+export type Command = "send" | "receive" | "update" | "config" | "bridge" | "help" | "version";
 
 export interface ParsedArgs {
   command: Command;
@@ -34,7 +34,7 @@ function dashText(argv: string[]): string[] {
     : [...argv.slice(0, i), "--", ...argv.slice(i)];
 }
 
-const SUBCOMMANDS = new Set<string>(["send", "receive", "update", "config"]);
+const SUBCOMMANDS = new Set<string>(["send", "receive", "update", "config", "bridge"]);
 
 /** Parses argv (without runtime/script); a bare code (one or three words) means receive. */
 export function parseCli(argv: string[]): ParsedArgs {
