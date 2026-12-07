@@ -24,6 +24,25 @@
     ],
     "externalBin": ["binaries/nguirim-cli"],
     "macOS": { "signingIdentity": "-" },
-    "windows": { "webviewInstallMode": { "type": "downloadBootstrapper" } }
+    "fileAssociations": [
+      {
+        "name": "Any file",
+        "ext": [],
+        "role": "Viewer",
+        "rank": "Alternate",
+        "contentTypes": ["public.item"]
+      },
+      {
+        "name": "Folder",
+        "ext": [],
+        "role": "Viewer",
+        "rank": "Alternate",
+        "contentTypes": ["public.folder"]
+      }
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" }
+    }
   }
 }

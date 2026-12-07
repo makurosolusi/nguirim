@@ -20,6 +20,10 @@ tauri-plugin-autostart = "2.7.0"
 # drops the \\?\ prefix from canonical Windows paths (already a transitive dependency of tauri)
 dunce = "1"
 
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+# Windows / Linux: forwards a second launch's argv to the running app (macOS uses RunEvent::Opened)
+tauri-plugin-single-instance = "2.5"
+
 [profile.release]
 opt-level = "s"
 lto = true

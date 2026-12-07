@@ -45,11 +45,15 @@ fn hides_on_close(busy: bool) -> bool {
 
 /// Window event hook: implements hide-on-close for the main window.
 pub fn on_event(window: &Window, event: &WindowEvent) {
-    let WindowEvent::CloseRequested { api, .. } = event else { return };
     if window.label() != MAIN {
         return;
     }
     let app = window.app_handle();
+    if matches!(event, WindowEvent::Destroyed) {
+        app.state::<crate::launch::Prefill>().window_gone();
+        return;
+    }
+    let WindowEvent::CloseRequested { api, .. } = event else { return };
     if hides_on_close(app.state::<Bridges>().is_busy()) {
         api.prevent_close();
         let _ = window.hide();
@@ -106,6 +110,7 @@ pub fn ui_ready(app: AppHandle, state: State<UiState>) {
     if let Some(to) = state.take_pending() {
         let _ = app.emit_to(MAIN, "navigate", serde_json::json!({ "to": to }));
     }
+    crate::launch::on_ui_ready(&app);
 }
 
 #[cfg(test)]

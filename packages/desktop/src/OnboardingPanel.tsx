@@ -9,7 +9,7 @@ const STEPS = [
   {
     icon: Upload,
     title: "Send",
-    text: "Drop files on this window. nguirim shows a three-word code to pass on.",
+    text: "Drop files on this window, or right-click them (turn that on in Settings). nguirim shows a three-word code to pass on.",
   },
   {
     icon: Download,

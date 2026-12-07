@@ -59,8 +59,10 @@ export function SettingsPanel() {
           id="finderAction"
           label={<span data-text="finder-label">Send with nguirim in Finder</span>}
         >
-          Adds “Send with nguirim” when you right-click files. It only fills in the Send list;
-          nothing is sent until you press Send.
+          Adds “Send with nguirim” when you right-click files (Quick Actions on a Mac). It only
+          fills in the Send list; nothing is sent until you press Send. On a Mac, if it does not
+          show up, tick it under System Settings → Keyboard → Keyboard Shortcuts → Services → Files
+          and Folders, or use Open With → nguirim.
         </SwitchRow>
       </Group>
       <Group title="Local network">

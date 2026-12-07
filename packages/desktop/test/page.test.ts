@@ -68,3 +68,8 @@ test("settings, welcome, recent, shortcuts and drop overlay are prerendered and 
   expect(html).toContain('role="status" aria-live="polite"');
   expect(html).not.toMatch(/<script|<style|\sstyle=|\son[a-z]+=/);
 });
+
+test("the Finder action row tells the user where to tick it if macOS hides it", () => {
+  expect(html).toContain("Keyboard Shortcuts");
+  expect(html).toContain("Open With");
+});

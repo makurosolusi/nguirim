@@ -4,6 +4,8 @@
 mod autostart;
 mod bridge;
 mod files;
+mod integration;
+mod launch;
 mod notify;
 mod selftest;
 mod tray;
@@ -28,7 +30,14 @@ fn main() {
     if std::env::args().any(|a| a == "--self-test") {
         std::process::exit(selftest::run());
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Windows / Linux: a second launch (Explorer verb, Open With) forwards its argv to the running app.
+    // macOS routes those through `RunEvent::Opened`.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        launch::deliver(app, launch::parse(argv.into_iter().skip(1)).send);
+    }));
+    builder
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
@@ -37,6 +46,7 @@ fn main() {
         .on_window_event(window::on_event)
         .manage(bridge::Bridges::default())
         .manage(notify::Pending::default())
+        .manage(launch::Prefill::default())
         .manage(window::UiState::new(Instant::now()))
         .invoke_handler(tauri::generate_handler![
             window::ui_ready,
@@ -48,14 +58,21 @@ fn main() {
             files::pick_files,
             files::pick_folder,
             files::pick_dest,
-            autostart::set_launch_at_login
+            autostart::set_launch_at_login,
+            integration::set_finder_action
         ])
         .setup(|app| {
             tray::build(app.handle())?;
             notify::init(app.handle())?;
-            if !autostart::started_hidden(std::env::args()) {
+            #[cfg(target_os = "macos")]
+            integration::refresh_on_launch(app.handle());
+            let first = launch::parse(std::env::args().skip(1));
+            let paths = launch::valid_paths(first.send);
+            // Files handed to a cold start show the window even for a login item.
+            if (!first.hidden || !paths.is_empty()) && app.get_webview_window(window::MAIN).is_none() {
                 window::create_main(app.handle())?;
             }
+            launch::deliver(app.handle(), paths);
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -67,6 +84,8 @@ fn main() {
                 api.prevent_exit()
             }
             tauri::RunEvent::Exit => bridge::kill_all(app),
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => launch::deliver(app, launch::file_urls(&urls)),
             _ => {}
         });
 }
