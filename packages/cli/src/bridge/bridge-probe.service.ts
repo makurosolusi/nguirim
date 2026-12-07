@@ -3,10 +3,8 @@
 import { createSocket } from "node:dgram";
 import { createServer } from "node:net";
 import type { BridgeEvent } from "@nguirim/core";
+import { OFFLINE_GROUP, OFFLINE_PORT, PROTOCOL_NAME } from "@nguirim/shared";
 
-// Local copies until the offline rendezvous task moves them to @nguirim/shared protocol constants.
-const OFFLINE_PORT = 45678;
-const OFFLINE_GROUP = "239.255.77.77";
 /** How long the sockets stay open so the OS prompt can appear. */
 const HOLD_MS = 1000;
 const BLOCKED_CODES = new Set(["EHOSTUNREACH", "ENETUNREACH", "EACCES", "EPERM", "ENETDOWN"]);
@@ -34,7 +32,7 @@ function probeMulticast(): Promise<Pick<Probe, "multicast" | "detail">> {
         });
         return;
       }
-      const query = JSON.stringify({ p: "nguirim-v1", t: "query", np: "probe" });
+      const query = JSON.stringify({ p: PROTOCOL_NAME, t: "query", np: "probe" });
       sock.send(query, OFFLINE_PORT, OFFLINE_GROUP, (err) => {
         if (err)
           finish({

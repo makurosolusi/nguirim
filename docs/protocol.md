@@ -246,3 +246,26 @@ A receiver that fails after the offer sends sealed `done{ok:false, code}`; the s
 | LAN connect / handshake / data idle            | 1500 ms / 2000 ms / 30 s                                                                |
 | Rate limits                                    | 60 creates and 120 joins per minute per IP                                              |
 | Extraction                                     | 100000 entries; paths up to 4096 bytes, segments up to 255 bytes                        |
+
+## 11. Offline rendezvous (desktop, beta)
+
+Used only by the desktop bridge with Settings "Offline transfers on the local network (Beta)" on (`offline:true`). It replaces the relay room; PAKE, sealed messages and the data stream are unchanged, and data always goes over LAN (section 7.1), so `via` is `lan`. Code: `packages/cli/src/offline/`.
+
+Discovery (UDP, `node:dgram` with `reuseAddr`, JSON datagrams, at most 512 bytes; larger, non-JSON or foreign `p` packets are ignored):
+
+| Who      | Packet                                                  | Sent to                                                                                                  |
+| -------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Receiver | `{"p":"nguirim-v1","t":"query","np":"<word1>"}`         | `239.255.77.77:45678` on each non-internal IPv4 interface, and `255.255.255.255:45678`, at 0/500/1000 ms |
+| Sender   | `{"p":"nguirim-v1","t":"here","np":"<word1>","port":n}` | Unicast to the query's source, only when `np` matches                                                    |
+
+The sender binds port 45678 (shared) and joins the group on each non-internal IPv4 interface (loopback when there is none). The receiver collects answers for 1500 ms; a candidate is the answer's source address plus `port`, deduped by `address:port` (multicast copies and the same host on several addresses). Before keeping its first word the sender queries it for 300 ms and picks another if someone answers (up to 5 tries).
+
+Rendezvous (TCP):
+
+- The sender listens on a random port. Each connection is a mailbox of its own: newline-delimited JSON of the plain messages of section 4, each line at most 64 KiB, at most 64 queued. A line that is not a well-formed message ends that connection (`WRONG_CODE` before the peer's `confirm`, `INTEGRITY` after).
+- Each connection runs a fresh CPace (section 2) with the same code. At most 8 connections may be in PAKE at once; more are closed. A connection that has not finished PAKE within 5 s is closed and not counted.
+- A failed handshake (`WRONG_CODE`) counts toward a shared budget of 3. On the third the sender closes the listener and discovery and fails with `WRONG_CODE` ("Someone tried wrong codes — start again."). Unused codes expire after 600 s (`ROOM_EXPIRED`).
+- The first confirmed session wins; the listener, discovery and other pending connections are closed.
+- The receiver tries candidates in turn (5 s each for connect plus PAKE). 3 `WRONG_CODE` results end it with "Wrong code 3 times — ask for a new code."; no candidate that pairs is `NETWORK` "Couldn't find the sender on this network."
+
+Anyone on the network can answer a query (a spoofed `here`); the receiver just tries it and moves on, and a wrong PAKE gives the attacker one guess per attempt, capped at 3 on each side.

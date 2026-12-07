@@ -2,26 +2,38 @@
 
 import { lstat } from "node:fs/promises";
 import { basename } from "node:path";
-import type { BridgeEvent, PlanItem } from "@nguirim/core";
+import { type BridgeEvent, type PlanItem, TransferError } from "@nguirim/core";
 import { createTarStream, planTar } from "../archive/tar-writer.service.ts";
 import { spoolFromBytes } from "../io/stdin.service.ts";
+import { defaultOfflineNet } from "../offline/offline-discovery.service.ts";
+import { offlineSendRendezvous } from "../offline/offline-rendezvous.service.ts";
 import type { OfferInfo, SendSession } from "../transport/transport.env.ts";
 import type { Job } from "./bridge.protocol.ts";
 
 type Done = Extract<BridgeEvent, { t: "done" }>;
-type SendCommand = { paths: string[] } | { text: string };
+type SendCommand = ({ paths: string[] } | { text: string }) & { offline?: boolean };
 
 /**
- * Opens the sender session and announces its code. The only place that picks a rendezvous:
- * offline-with-code (no relay) would be chosen here from the command's `offline` flag.
+ * Opens the sender session and announces its code. With `offline`, a relay that cannot be reached
+ * (NETWORK) falls back to the offline rendezvous on the local network.
  */
-async function openSession(job: Job): Promise<SendSession> {
+async function openSession(cmd: SendCommand, job: Job): Promise<SendSession> {
+  const opts = { server: job.server, onEvent: job.onEvent, signal: job.signal };
+  try {
+    const session = await job.transport.startSend(opts);
+    job.emitter.emit({ t: "code", code: session.code, offline: false });
+    return session;
+  } catch (err) {
+    const network = err instanceof TransferError && err.code === "NETWORK";
+    if (!cmd.offline || !network || job.signal.aborted) throw err;
+  }
+  job.log("relay unreachable; offering the transfer on the local network");
   const session = await job.transport.startSend({
-    server: job.server,
-    onEvent: job.onEvent,
-    signal: job.signal,
+    ...opts,
+    rendezvous: offlineSendRendezvous(defaultOfflineNet, job.log),
   });
-  job.emitter.emit({ t: "code", code: session.code, offline: false });
+  job.emitter.emit({ t: "code", code: session.code, offline: true });
+  job.emitter.emit({ t: "mode", offline: true });
   return session;
 }
 
@@ -75,7 +87,7 @@ async function source(
 /** Plans the source, waits for the receiver and streams; resolves with the `done` event. */
 export async function runBridgeSend(cmd: SendCommand, job: Job): Promise<Done> {
   const { offer, payload } = await source(cmd);
-  const session = await openSession(job);
+  const session = await openSession(cmd, job);
   await session.transfer(offer, payload);
   const via = job.via();
   return via ? { t: "done", via } : { t: "done" };

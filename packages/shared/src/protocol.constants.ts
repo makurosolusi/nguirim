@@ -38,3 +38,20 @@ export const RATE_JOIN_PER_MIN = 120;
 // WebSocket auth for browsers (no custom headers): `Sec-WebSocket-Protocol: nguirim.v1, bearer.<token>`
 export const WS_SUBPROTOCOL = "nguirim.v1";
 export const WS_BEARER_PREFIX = "bearer.";
+
+// Offline rendezvous on the local network (desktop beta, docs/protocol.md §11)
+export const OFFLINE_PORT = 45678;
+export const OFFLINE_GROUP = "239.255.77.77";
+/** Receiver: queries at 0/500/1000 ms, replies collected for this long. */
+export const OFFLINE_DISCOVERY_MS = 1500;
+export const OFFLINE_QUERY_INTERVAL_MS = 500;
+/** Sender: how long it listens for an existing sender before keeping its first word. */
+export const OFFLINE_PRECHECK_MS = 300;
+/** Discovery datagrams larger than this are ignored. */
+export const OFFLINE_MAX_PACKET = 512;
+/** Connections still in PAKE that the sender keeps at once; more are dropped. */
+export const OFFLINE_MAX_PENDING = 8;
+/** A connection that has not finished PAKE in this time is dropped (not counted as a wrong code). */
+export const OFFLINE_PAKE_IDLE_MS = 5000;
+/** Wrong codes per code (sender total, receiver total) before it is given up. */
+export const OFFLINE_MAX_FAILURES = 3;

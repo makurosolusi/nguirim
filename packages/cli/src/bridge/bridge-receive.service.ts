@@ -2,33 +2,53 @@
 
 import { constants, copyFile, link, mkdir, mkdtemp, open, rm, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { type BridgeEvent, TMP_PREFIX } from "@nguirim/core";
+import { type BridgeEvent, TMP_PREFIX, TransferError } from "@nguirim/core";
 import { ErrorCode, parseCode } from "@nguirim/shared";
 import { extractTar, hasFreeSpace, writeFully } from "../archive/extract.service.ts";
 import { CliError, stripControl } from "../io/exit.service.ts";
 import { formatBytes } from "../io/format.view.ts";
+import { discover } from "../offline/offline-discovery.service.ts";
+import { offlineReceiveRendezvous } from "../offline/offline-rendezvous.service.ts";
 import { cliTransportEnv, type ReceiveSession } from "../transport/transport.env.ts";
 import { type Job, MAX_TEXT_BYTES, whenAborted } from "./bridge.protocol.ts";
 
 type Done = Extract<BridgeEvent, { t: "done" }>;
-type ReceiveCommand = { code: string; dest: string };
+type ReceiveCommand = { code: string; dest: string; offline?: boolean };
 
 const TEXT_FILE = "text";
 const TEXT_EXT = ".txt";
 const MAX_RENAME_ATTEMPTS = 10_000;
 
 /**
- * Opens the receiver session. The only place that picks a rendezvous: offline discovery
- * (before the relay) would be chosen here from the command's `offline` flag.
+ * Opens the receiver session. With `offline`, discovery on the local network runs first
+ * (OFFLINE_DISCOVERY_MS); no sender found, or none reachable (NETWORK), falls back to the relay.
  */
-function openSession(cmd: ReceiveCommand, job: Job): Promise<ReceiveSession> {
+async function openSession(cmd: ReceiveCommand, job: Job): Promise<ReceiveSession> {
   const { nameplate, password } = parseCode(cmd.code);
-  return job.transport.startReceive({
+  const opts = {
     server: job.server,
     code: `${nameplate}-${password}`,
     onEvent: job.onEvent,
     signal: job.signal,
-  });
+  };
+  if (cmd.offline) {
+    const found = await discover(nameplate, { signal: job.signal });
+    if (found.length > 0) {
+      try {
+        const session = await job.transport.startReceive({
+          ...opts,
+          rendezvous: offlineReceiveRendezvous(found),
+        });
+        job.emitter.emit({ t: "mode", offline: true });
+        return session;
+      } catch (err) {
+        const network = err instanceof TransferError && err.code === "NETWORK";
+        if (!network || job.signal.aborted) throw err;
+        job.log("sender found on the local network but not reachable; trying the relay");
+      }
+    }
+  }
+  return job.transport.startReceive(opts);
 }
 
 /** Reports `lan unreachable` when the sender offered LAN addresses but none answered (real transport only). */

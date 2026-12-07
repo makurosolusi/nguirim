@@ -53,12 +53,25 @@ are ignored; an unknown `t` gives a non-fatal `error` with `BAD_COMMAND`.
 
 - `cancel` (or stdin EOF) ends a running transfer with `done {cancelled:true}` and exit `0`.
 - A receiver that declines gets `done {declined:true}` (exit `0`); the sender sees fatal `REJECTED`.
-- `offline: true` is accepted and currently behaves like a relay transfer (`code.offline` is `false`);
-  `bridge-send.service.ts` / `bridge-receive.service.ts` each have one `openSession` function where the
-  offline rendezvous will plug in.
 - `lan {status:"unreachable"}` is emitted on the receiver when the sender offered LAN addresses and none answered.
 - `progress` is throttled to one event per 100 ms; the final one (`bytes === total`) always passes.
-- `probe` uses the offline discovery port and group as local constants for now.
+- `probe` uses the offline discovery port and group (`OFFLINE_PORT`, `OFFLINE_GROUP` in `@nguirim/shared`).
+
+## Offline transfers (beta)
+
+`offline` mirrors the desktop Settings toggle "Offline transfers on the local network (Beta)" (default off).
+The rendezvous itself is `docs/protocol.md` §11.
+
+- `offline: false` (or absent): exactly the relay behaviour; no internet means a fatal `NETWORK` error.
+- Sender `offline: true`: tries the relay first; if that fails with `NETWORK` it listens on the local
+  network instead and emits `code {offline:true}` followed by `mode {offline:true}`. Relay codes still
+  come with `code {offline:false}`. Data then goes over LAN (`done.via` is `lan`).
+- Receiver `offline: true`: looks for the sender on the local network first (about 1.5 s). If found and
+  paired it emits `mode {offline:true}` before `offer`. If nobody answers, or no answer can be reached
+  (`NETWORK`), it falls back to the relay. Wrong codes are not retried on the relay.
+- Offline errors: sender `WRONG_CODE` after 3 wrong attempts ("Someone tried wrong codes — start again."),
+  receiver `WRONG_CODE` after 3 ("… ask for a new code."), receiver `NETWORK` "Couldn't find the sender on
+  this network.".
 
 ## Error codes
 
