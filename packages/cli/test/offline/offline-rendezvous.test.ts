@@ -128,10 +128,8 @@ describe("offline rendezvous", () => {
     "three wrong codes: the sender fails WRONG_CODE and the listener refuses connections",
     async () => {
       const s = await offlineSender(new Uint8Array(10));
-      expect(await wrongPake(s.listener, s.code)).toBe("WRONG_CODE");
-      expect(await wrongPake(s.listener, s.code)).toBe("WRONG_CODE");
-      // The third mismatch closes everything at once; that guess gets no answer at all.
-      expect(await wrongPake(s.listener, s.code)).toBe("NETWORK");
+      // The third mistyped code still hears WRONG_CODE; everything else closes at once.
+      for (let i = 0; i < 3; i++) expect(await wrongPake(s.listener, s.code)).toBe("WRONG_CODE");
       const err = await s.sent.catch((e: Error) => e);
       expect(err).toMatchObject({ code: "WRONG_CODE" });
       expect((err as Error).message).toContain("Someone tried wrong codes");

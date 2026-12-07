@@ -116,7 +116,11 @@ export function offlineSendRendezvous(
         if (settled) return;
         failures++;
         log(`offline: wrong code attempt ${failures} of ${OFFLINE_MAX_FAILURES}`);
-        if (failures >= OFFLINE_MAX_FAILURES) settle(() => rejectWin(tooManyWrongCodes()));
+        if (failures < OFFLINE_MAX_FAILURES) return;
+        // Spare this socket from the shutdown so its abort{WRONG_CODE} still reaches the user who
+        // mistyped; the slot is already taken, so no further guess gets an answer.
+        pending.delete(socket);
+        settle(() => rejectWin(tooManyWrongCodes()));
       });
       try {
         const session = await (await senderPake(mailbox, secret))();
@@ -129,7 +133,8 @@ export function offlineSendRendezvous(
         // Wrong codes were counted by the mailbox hook; idle or closed early is not a guess.
         clearTimeout(timer);
         pending.delete(socket);
-        socket.destroy();
+        // After a wrong code the handshake already ended the socket gracefully (abort flushed).
+        if (!socket.writableEnded) socket.destroy();
       }
     });
     const abandon = (err: Error): never => {
